@@ -287,11 +287,11 @@ function addStock(){openForm('Barang baru',stockFields(),{satuan:'PCS'},o=>{if(r
 function editStock(kode){const s=rows('stock').find(x=>String(x.kode)===String(kode));openForm('Ubah barang',stockFields(),s,o=>saveRows('stock',rows('stock').map(x=>String(x.kode)===String(kode)?{...x,...o}:x)))}
 function incomeCands(){
   const have=new Set(),map=new Map(),opts=[];
-  rows('stock').forEach(st=>{const l=`${st.kode} · ${st.nama}`;have.add(String(st.kode));map.set(l,{t:'stock',kode:st.kode});opts.push(l)});
+  rows('stock').forEach(st=>{const l=`${st.kode} · ${st.nama}${st.pn&&!String(st.nama).includes(st.pn)?' · PN '+st.pn:''}`;have.add(String(st.kode));map.set(l,{t:'stock',kode:st.kode});opts.push(l)});
   const seenK=new Set(),seenN=new Set();
   rows('part').forEach((p,i)=>{
-    if(p.k!==''&&p.k!=null){const k=String(p.k);if(have.has(k)||seenK.has(k))return;seenK.add(k);const l=`${p.k} · ${p.d||p.p} · (dari List Part, belum di Stok)`;map.set(l,{t:'part',i,p});opts.push(l)}
-    else{const key=lc([p.p,p.d,p.m].join('|'));if(seenN.has(key))return;seenN.add(key);const l=`⚠ BELUM ADA ITEM CODE · ${p.p} · ${p.d||''}${p.m?' · '+p.m:''}`;map.set(l,{t:'nocode',i,p});opts.push(l)}});
+    if(p.k!==''&&p.k!=null){const k=String(p.k);if(have.has(k)||seenK.has(k))return;seenK.add(k);const l=`${p.k} · PN ${p.p} · ${p.d||''}${p.m?' · '+p.m:''} · (dari List Part, belum di Stok)`;map.set(l,{t:'part',i,p});opts.push(l)}
+    else{const key=lc([p.p,p.d,p.m].join('|'));if(seenN.has(key))return;seenN.add(key);const l=`⚠ BELUM ADA ITEM CODE · PN ${p.p} · ${p.d||''}${p.m?' · '+p.m:''}`;map.set(l,{t:'nocode',i,p});opts.push(l)}});
   return {map,opts,have}}
 function addIncome(pre){
   const C_=incomeCands();
@@ -304,6 +304,7 @@ function addIncome(pre){
     const back=m=>{toast(m);addIncome(o)};
     let c=C_.map.get(o.item);
     if(!c){const st=rows('stock').find(x=>String(x.kode)===o.item.split(' ')[0]);if(st)c={t:'stock',kode:st.kode}}
+    if(!c&&o.item){const q=lc(o.item),hit=C_.opts.filter(l=>lc(l).includes(q));if(hit.length===1)c=C_.map.get(hit[0])}
     if(!c){back('Barang tidak ditemukan. Pilih dari daftar yang muncul.');return}
     let kode=c.kode;
     if(c.t==='nocode'){
