@@ -285,12 +285,37 @@ function stockFields(){return [
  {k:'awal',l:'Stok awal',t:'number',step:'any'},{k:'min',l:'Minimum',t:'number',step:'any'},{k:'max',l:'Maksimum',t:'number',step:'any'},{k:'category',l:'Kategori'}]}
 function addStock(){openForm('Barang baru',stockFields(),{satuan:'PCS'},o=>{if(rows('stock').some(s=>String(s.kode)===String(o.kode))){toast('Kode barang sudah ada');return}saveRows('stock',[...rows('stock'),o])})}
 function editStock(kode){const s=rows('stock').find(x=>String(x.kode)===String(kode));openForm('Ubah barang',stockFields(),s,o=>saveRows('stock',rows('stock').map(x=>String(x.kode)===String(kode)?{...x,...o}:x)))}
-function addIncome(){openForm('Catat barang masuk',[
- {k:'tanggal',l:'Tanggal',t:'date',req:1},
- {k:'kode',l:'Kode material',t:'list',req:1,opts:rows('stock').map(s=>({v:s.kode,l:s.nama}))},
- {k:'qty',l:'Jumlah',t:'number',req:1,step:'any'},{k:'po',l:'No. PO'},{k:'do',l:'No. DO'},{k:'gr',l:'No. GR'},{k:'penerima',l:'Penerima',t:'list',opts:M().gudang},{k:'ket',l:'Keterangan'}],{tanggal:today()},o=>{
-  const s=rows('stock').find(x=>String(x.kode)===String(o.kode));if(!s){toast('Kode material tidak ada di stok');return}
-  saveRows('income',[...rows('income'),{...o,kode:s.kode}])})}
+function incomeCands(){
+  const have=new Set(),map=new Map(),opts=[];
+  rows('stock').forEach(st=>{const l=`${st.kode} · ${st.nama}`;have.add(String(st.kode));map.set(l,{t:'stock',kode:st.kode});opts.push(l)});
+  const seenK=new Set(),seenN=new Set();
+  rows('part').forEach((p,i)=>{
+    if(p.k!==''&&p.k!=null){const k=String(p.k);if(have.has(k)||seenK.has(k))return;seenK.add(k);const l=`${p.k} · ${p.d||p.p} · (dari List Part, belum di Stok)`;map.set(l,{t:'part',i,p});opts.push(l)}
+    else{const key=lc([p.p,p.d,p.m].join('|'));if(seenN.has(key))return;seenN.add(key);const l=`⚠ BELUM ADA ITEM CODE · ${p.p} · ${p.d||''}${p.m?' · '+p.m:''}`;map.set(l,{t:'nocode',i,p});opts.push(l)}});
+  return {map,opts,have}}
+function addIncome(pre){
+  const C_=incomeCands();
+  openForm('Catat barang masuk',[
+   {k:'tanggal',l:'Tanggal',t:'date',req:1},
+   {k:'item',l:'Barang (ketik kode, nama, atau part number)',t:'list',req:1,full:1,opts:C_.opts},
+   {k:'kodebaru',l:'Item Code baru (wajib jika barang bertanda ⚠ BELUM ADA ITEM CODE)',full:1},
+   {k:'qty',l:'Jumlah',t:'number',req:1,step:'any'},{k:'po',l:'No. PO'},{k:'do',l:'No. DO'},{k:'gr',l:'No. GR'},{k:'penerima',l:'Penerima',t:'list',opts:M().gudang},{k:'ket',l:'Keterangan'}],
+   {tanggal:today(),...(pre||{})},o=>{
+    const back=m=>{toast(m);addIncome(o)};
+    let c=C_.map.get(o.item);
+    if(!c){const st=rows('stock').find(x=>String(x.kode)===o.item.split(' ')[0]);if(st)c={t:'stock',kode:st.kode}}
+    if(!c){back('Barang tidak ditemukan. Pilih dari daftar yang muncul.');return}
+    let kode=c.kode;
+    if(c.t==='nocode'){
+      const nk=partNum(o.kodebaru);if(nk===''){back('Barang ini belum punya Item Code. Isi kolom Item Code baru.');return}
+      kode=nk;saveRows('part',rows('part').map((r,i)=>i===c.i?{...r,k:nk}:r));
+    }else if(c.t==='part')kode=c.p.k;
+    if(c.t!=='stock'&&!rows('stock').some(x=>String(x.kode)===String(kode))){
+      const p=c.p;saveRows('stock',[...rows('stock'),{kode,nama:p.d||p.p,brand:p.b||'',machine:p.m||'',pn:p.p||'',satuan:'PCS',sloc:'',store:'',bin:'',awal:0,min:p.n===''?'':p.n,max:'',category:''}])}
+    const {item,kodebaru,...rest}=o;
+    saveRows('income',[...rows('income'),{...rest,kode}]);
+    toast('Barang masuk dicatat'+(c.t!=='stock'?' dan ditambahkan ke Stok Sparepart':''))},
+   'Barang dari List Part yang belum ada di Stok akan otomatis ditambahkan ke Stok Sparepart (stok awal 0). Barang tanpa Item Code: isi Item Code baru, dan kode itu ikut disimpan ke List Part.')}
 function assetFields(){const M0=M();return [
  {k:'kode',l:'Kode unit / aset',req:1},{k:'nama',l:'Nama aset / mesin',req:1},{k:'kategori',l:'Kategori',t:'list',opts:[...new Set(rows('asset').map(a=>a.kategori).filter(Boolean))]},{k:'merk',l:'Merk / model'},{k:'serial',l:'Serial number'},
  {k:'divisi',l:'Divisi',t:'select',opts:M0.divisi.map(d=>d.nama).filter((x,i,a)=>a.indexOf(x)===i),blank:'Pilih divisi'},
@@ -619,7 +644,8 @@ function vStock(){
 
 function vIncome(){
   const r=rows('income').map((x,i)=>({...x,i})).sort((a,b)=>String(b.tanggal).localeCompare(String(a.tanggal)));
-  return head('Barang Masuk','Penerimaan barang menambah stok akhir otomatis',xlBtn('xlgud')+W('addinc','+ Barang masuk'))+`
+  const nc=new Set(rows('part').filter(p=>p.k===''||p.k==null).map(p=>lc([p.p,p.d,p.m].join('|')))).size;
+  return head('Barang Masuk','Penerimaan barang menambah stok akhir otomatis',xlBtn('xlgud')+W('addinc','+ Barang masuk'))+(nc?`<div class="banner" role="status">⚠ ${nc} part di List Part belum punya Item Code. <button class="lnk" ${goAtr('part','pf','nocode')}>Lihat daftarnya →</button></div>`:'')+`
   <div class="card tw"><table><thead><tr><th>Tanggal</th><th>Kode</th><th>Nama material</th><th class="num">Qty</th><th>UoM</th><th>No. PO</th><th>No. DO</th><th>No. GR</th><th>Penerima</th><th>Keterangan</th><th></th></tr></thead><tbody>${
    r.map(x=>{const s=rows('stock').find(z=>String(z.kode)===String(x.kode));return `<tr><td>${fd(x.tanggal)}</td><td class="mono">${esc(x.kode)}</td><td>${esc(s?s.nama:'')}</td><td class="num">${nf(x.qty)}</td><td>${esc(s?s.satuan||'':'')}</td><td>${esc(x.po||'')}</td><td>${esc(x.do||'')}</td><td>${esc(x.gr||'')}</td><td>${esc(x.penerima||'')}</td><td>${esc(x.ket||'')}</td><td>${canWrite?`<button class="btn sm del" data-act="delinc" data-v="${x.i}">Hapus</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="11" class="empty">Belum ada barang masuk. Catat penerimaan pertama dengan “+ Barang masuk”.</td></tr>'}</tbody></table></div>`}
 
