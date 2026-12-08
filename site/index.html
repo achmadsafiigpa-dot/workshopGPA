@@ -197,6 +197,7 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
   .grid2{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.4}}}
+.incT{width:100%;border-collapse:collapse}.incT th{text-align:left;padding:6px 6px}.incT td{padding:3px 4px;vertical-align:middle}.incT td.no{width:30px;color:var(--muted);text-align:center}.incT input.ci{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit}.incT input.qty{width:90px;text-align:right}.incT td.st{font-size:12px;min-width:160px}.ib.ok{color:#15803d}.ib.warn{color:#b45309}.ib.bad{color:#b91c1c}
 </style>
 
 <div class="app">
@@ -348,29 +349,95 @@ function incomeCands(){
     else{const key=lc([p.p,p.d,p.m].join('|'));if(seenN.has(key))return;seenN.add(key);const l=`⚠ BELUM ADA ITEM CODE · PN ${p.p} · ${p.d||''}${p.m?' · '+p.m:''}`;map.set(l,{t:'nocode',i,p});opts.push(l)}});
   return {map,opts,have}}
 function addIncome(pre){
-  const C_=incomeCands();
-  openForm('Catat barang masuk',[
-   {k:'tanggal',l:'Tanggal',t:'date',req:1},
-   {k:'item',l:'Barang (ketik kode, nama, atau part number)',t:'list',req:1,full:1,opts:C_.opts},
-   {k:'kodebaru',l:'Item Code baru (wajib jika barang bertanda ⚠ BELUM ADA ITEM CODE)',full:1},
-   {k:'qty',l:'Jumlah',t:'number',req:1,step:'any'},{k:'po',l:'No. PO'},{k:'do',l:'No. DO'},{k:'gr',l:'No. GR'},{k:'penerima',l:'Penerima',t:'list',opts:M().gudang},{k:'ket',l:'Keterangan'}],
-   {tanggal:today(),...(pre||{})},o=>{
-    const back=m=>{toast(m);addIncome(o)};
-    let c=C_.map.get(o.item);
-    if(!c){const st=rows('stock').find(x=>String(x.kode)===o.item.split(' ')[0]);if(st)c={t:'stock',kode:st.kode}}
-    if(!c&&o.item){const q=lc(o.item),hit=C_.opts.filter(l=>lc(l).includes(q));if(hit.length===1)c=C_.map.get(hit[0])}
-    if(!c){back('Barang tidak ditemukan. Pilih dari daftar yang muncul.');return}
-    let kode=c.kode;
-    if(c.t==='nocode'){
-      const nk=partNum(o.kodebaru);if(nk===''){back('Barang ini belum punya Item Code. Isi kolom Item Code baru.');return}
-      kode=nk;saveRows('part',rows('part').map((r,i)=>i===c.i?{...r,k:nk}:r));
-    }else if(c.t==='part')kode=c.p.k;
-    if(c.t!=='stock'&&!rows('stock').some(x=>String(x.kode)===String(kode))){
-      const p=c.p;saveRows('stock',[...rows('stock'),{kode,nama:p.d||p.p,brand:p.b||'',machine:p.m||'',pn:p.p||'',satuan:'PCS',sloc:'',store:'',bin:'',awal:0,min:p.n===''?'':p.n,max:'',category:''}])}
-    const {item,kodebaru,...rest}=o;
-    saveRows('income',[...rows('income'),{...rest,kode}]);
-    toast('Barang masuk dicatat'+(c.t!=='stock'?' dan ditambahkan ke Stok Sparepart':''))},
-   'Barang dari List Part yang belum ada di Stok akan otomatis ditambahkan ke Stok Sparepart (stok awal 0). Barang tanpa Item Code: isi Item Code baru, dan kode itu ikut disimpan ke List Part.')}
+  S.modal=null;
+  const C_=incomeCands(),G={tanggal:today(),...(pre||{})};
+  let R=(G.rows&&G.rows.length?G.rows:[{},{},{}]).map(r=>({k:r.k||'',n:r.n||'',q:r.q||''}));
+  const num=v=>{let t=String(v??'').trim().replace(/\s/g,'');if(t==='')return NaN;if(t.includes(',')&&!t.includes('.'))t=t.replace(',','.');else t=t.replace(/,/g,'');return /^-?\d*\.?\d+$/.test(t)?+t:NaN};
+  const norm=s=>lc(String(s||'').trim());
+  const byText=t=>{ // cari barang dari teks nama / part number
+    const q=norm(t);if(!q)return null;
+    let hit=C_.opts.filter(l=>l.split(' · ').some(x=>norm(x.replace(/^PN /,'').replace(/^⚠ BELUM ADA ITEM CODE$/,''))===q));
+    if(hit.length!==1)hit=C_.opts.filter(l=>norm(l).includes(q));
+    return hit.length===1?C_.map.get(hit[0]):null};
+  function resolve(r){
+    const kt=String(r.k).trim(),nt=String(r.n).trim();
+    if(!kt&&!nt&&r.q==='')return {t:'empty'};
+    const q=num(r.q);if(isNaN(q)||q<=0)return {t:'err',m:'Jumlah harus angka lebih dari 0'};
+    if(kt){
+      const k=partNum(kt);
+      const st=rows('stock').find(x=>String(x.kode)===String(k));if(st)return {t:'stock',kode:st.kode,q,nama:st.nama};
+      const p=rows('part').find(x=>x.k!==''&&x.k!=null&&String(x.k)===String(k));if(p)return {t:'part',p,kode:p.k,q,nama:p.d||p.p};
+      const c=byText(nt);if(c&&c.t==='nocode')return {t:'nocode',c,kode:k,q,nama:c.p.d||c.p.p};
+      if(nt)return {t:'new',kode:k,q,nama:nt};
+      return {t:'err',m:'Item Code tidak ditemukan. Isi nama material jika ingin dibuat baru'};
+    }
+    const c=byText(nt);if(!c)return {t:'err',m:'Barang tidak ditemukan'};
+    if(c.t==='stock')return {t:'stock',kode:c.kode,q,nama:(rows('stock').find(x=>String(x.kode)===String(c.kode))||{}).nama};
+    if(c.t==='part')return {t:'part',p:c.p,kode:c.p.k,q,nama:c.p.d||c.p.p};
+    return {t:'err',m:'Belum punya Item Code. Isi kolom Item Code'};
+  }
+  const badge=x=>x.t==='empty'?'':x.t==='err'?`<span class="ib bad">✗ ${esc(x.m)}</span>`:x.t==='stock'?`<span class="ib ok">✓ ${esc(x.nama||'')}</span>`:x.t==='part'?`<span class="ib ok">✓ dari List Part, ditambahkan ke Stok · ${esc(x.nama||'')}</span>`:x.t==='nocode'?`<span class="ib warn">+ Item Code diisi ke List Part · ${esc(x.nama||'')}</span>`:`<span class="ib warn">⚠ Item Code baru, dibuat di Stok</span>`;
+  const rowHtml=(r,i)=>`<tr data-i="${i}"><td class="no">${i+1}</td><td><input class="ci" data-c="k" value="${esc(r.k)}" aria-label="Item Code" autocomplete="off"></td><td><input class="ci" data-c="n" list="incdl" value="${esc(r.n)}" aria-label="Nama material atau part number" autocomplete="off"></td><td><input class="ci qty" data-c="q" inputmode="decimal" value="${esc(r.q)}" aria-label="Jumlah" autocomplete="off"></td><td class="st">${badge(resolve(r))}</td><td><button type="button" class="btn sm" data-del="${i}" aria-label="Hapus baris">✕</button></td></tr>`;
+  const L=document.getElementById('layer');
+  const fld=(k,l,t='text',extra='')=>`<div class="fld"><label for="inc_${k}">${l}</label><input id="inc_${k}" type="${t}" value="${esc(G[k]??'')}" ${extra}></div>`;
+  const paint=()=>{L.querySelector('#inc_body').innerHTML=R.map(rowHtml).join('');L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
+  L.innerHTML=`<div class="modalbg" data-act="mclose-bg"><form class="modal wide" id="incform" role="dialog" aria-label="Catat barang masuk"><h3>Catat barang masuk</h3>
+  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${fld('tanggal','Tanggal *','date','required')}${fld('po','No. PO')}${fld('do','No. DO')}${fld('gr','No. GR')}${fld('penerima','Penerima','text','list="incpn"')}${fld('ket','Keterangan')}</div>
+  <datalist id="incpn">${(M().gudang||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <datalist id="incdl">${C_.opts.slice(0,3000).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <p class="hint" style="color:var(--muted);margin:12px 0 6px;font-size:13px"><b>Daftar material</b> (<span id="inc_cnt">0</span> baris terisi). Salin dari Excel kolom <b>Item Code, Nama material, Qty</b> lalu tempel (Ctrl+V) di kotak Item Code baris pertama. Baris baru otomatis ditambahkan.</p>
+  <div style="overflow:auto;max-height:46vh"><table class="incT"><thead><tr><th>No</th><th>Item Code</th><th>Nama material / Part number</th><th>Qty</th><th>Status</th><th></th></tr></thead><tbody id="inc_body"></tbody></table></div>
+  <div class="actions" style="justify-content:space-between"><button type="button" class="btn" id="inc_add">+ Tambah baris</button><span><button type="button" class="btn" data-act="mclose">Batal</button> <button class="btn pri" type="submit">Simpan</button></span></div></form></div>`;
+  paint();
+  const form=L.querySelector('#incform');
+  const upd=tr=>{const i=+tr.dataset.i;tr.querySelector('.st').innerHTML=badge(resolve(R[i]));L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
+  form.addEventListener('input',e=>{const t=e.target,tr=t.closest('tr');if(!tr||!t.dataset.c)return;const i=+tr.dataset.i;R[i][t.dataset.c]=t.value;
+    if(t.dataset.c==='n'&&C_.map.has(t.value)){const c=C_.map.get(t.value);const code=c.t==='stock'?c.kode:c.t==='part'?c.p.k:'';if(code!==''&&code!=null){R[i].k=String(code);const st=rows('stock').find(x=>String(x.kode)===String(code));R[i].n=st?st.nama:(c.p&&(c.p.d||c.p.p))||t.value;tr.querySelector('[data-c=k]').value=R[i].k;t.value=R[i].n}}
+    upd(tr);
+    if(i===R.length-1&&(R[i].k||R[i].n||R[i].q)){R.push({k:'',n:'',q:''});L.querySelector('#inc_body').insertAdjacentHTML('beforeend',rowHtml(R[R.length-1],R.length-1))}});
+  form.addEventListener('paste',e=>{
+    const t=e.target,tr=t.closest&&t.closest('tr');if(!tr||!t.dataset.c)return;
+    const txt=(e.clipboardData||window.clipboardData).getData('text');
+    if(!/[\t\n]/.test(txt.trim()))return; // satu sel biasa: biarkan
+    e.preventDefault();
+    let lines=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim()!=='');
+    const P=lines.map(l=>l.split('\t').map(c=>c.trim()));
+    if(P.length&&P[0].length>=2&&isNaN(num(P[0][P[0].length-1])))P.shift(); // baris judul
+    let at=+tr.dataset.i;
+    P.forEach(c=>{
+      let k='',n='',q='';
+      if(c.length>=3){k=c[0];q=c[c.length-1];n=c.slice(1,-1).filter(Boolean).join(' ')}
+      else if(c.length===2){q=c[1];const v=c[0],kk=partNum(v);const hasK=rows('stock').some(x=>String(x.kode)===String(kk))||rows('part').some(x=>x.k!==''&&x.k!=null&&String(x.k)===String(kk));if(hasK)k=v;else n=v}
+      else{if(t.dataset.c==='q')q=c[0];else if(t.dataset.c==='n')n=c[0];else k=c[0]}
+      while(R.length<=at)R.push({k:'',n:'',q:''});
+      R[at]={k,n,q};at++});
+    if(!R.length||R[R.length-1].k||R[R.length-1].n||R[R.length-1].q)R.push({k:'',n:'',q:''});
+    paint()});
+  form.addEventListener('click',e=>{
+    const d=e.target.closest('[data-del]');if(d){R.splice(+d.dataset.del,1);if(!R.length)R.push({k:'',n:'',q:''});paint()}
+    if(e.target.id==='inc_add'){R.push({k:'',n:'',q:''});paint()}});
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const hdr={tanggal:form.querySelector('#inc_tanggal').value,po:form.querySelector('#inc_po').value.trim(),do:form.querySelector('#inc_do').value.trim(),gr:form.querySelector('#inc_gr').value.trim(),penerima:form.querySelector('#inc_penerima').value.trim(),ket:form.querySelector('#inc_ket').value.trim()};
+    const msg=m=>{G.tanggal=hdr.tanggal;Object.assign(G,hdr);G.rows=R;toast(m);addIncome(G)};
+    if(!hdr.tanggal){msg('Tanggal wajib diisi');return}
+    const X=R.map((r,i)=>({r,i,x:resolve(r)})).filter(o=>o.x.t!=='empty');
+    if(!X.length){msg('Isi minimal satu material');return}
+    const bad=X.find(o=>o.x.t==='err');if(bad){msg(`Baris ${bad.i+1}: ${bad.x.m}`);return}
+    let P=rows('part').slice(),ST=rows('stock').slice(),INC=rows('income').slice(),addedStock=0,pc=false;
+    X.forEach(({x,r})=>{
+      let kode=x.kode;
+      if(x.t==='nocode'){const idx=x.c.i;P=P.map((rr,i)=>i===idx?{...rr,k:x.kode}:rr);pc=true}
+      if(x.t!=='stock'&&!ST.some(s=>String(s.kode)===String(kode))){
+        const p=x.p||(x.c&&x.c.p);
+        ST.push(p?{kode,nama:p.d||p.p,brand:p.b||'',machine:p.m||'',pn:p.p||'',satuan:'PCS',sloc:'',store:'',bin:'',awal:0,min:p.n===''?'':p.n,max:'',category:''}
+          :{kode,nama:x.nama,brand:'',machine:'',pn:'',satuan:'PCS',sloc:'',store:'',bin:'',awal:0,min:'',max:'',category:''});addedStock++}
+      INC.push({...hdr,qty:x.q,kode})});
+    if(pc)saveRows('part',P);if(addedStock)saveRows('stock',ST);saveRows('income',INC);
+    S.modal=null;L.innerHTML='';
+    toast(`${X.length} barang masuk dicatat`+(addedStock?`, ${addedStock} ditambahkan ke Stok Sparepart`:''))});
+  const f=form.querySelector('[data-c=k]');if(f)f.focus();
+}
 function assetFields(){const M0=M();return [
  {k:'kode',l:'Kode unit / aset',req:1},{k:'nama',l:'Nama aset / mesin',req:1},{k:'kategori',l:'Kategori',t:'list',opts:[...new Set(rows('asset').map(a=>a.kategori).filter(Boolean))]},{k:'merk',l:'Merk / model'},{k:'serial',l:'Serial number'},
  {k:'divisi',l:'Divisi',t:'select',opts:M0.divisi.map(d=>d.nama).filter((x,i,a)=>a.indexOf(x)===i),blank:'Pilih divisi'},
@@ -743,7 +810,7 @@ function paperWO(w){
   <tr><td class="k">Requestor WO</td><td>${esc(w.requestor||'')}</td><td class="k">Kategori</td><td>${esc((w.kategori||'').toUpperCase())}</td></tr></table>
   <div class="sec">RINCIAN TINDAKAN PERBAIKAN &amp; ESTIMASI WAKTU</div>
   <table><thead><tr><th style="width:34px">No</th><th>Kerusakan</th><th>Uraian aktivitas perbaikan</th><th>PIC</th><th>Teknisi</th><th>Durasi (jam)</th><th>Status</th><th>Estimasi RFU</th></tr></thead><tbody>${body}</tbody></table>
-  <div class="sign"><div>Dibuat oleh<br>(Requestor)<small>${esc(w.requestor||'')}</small></div><div>SPV User<small>&nbsp;</small></div><div>SPV Workshop<small>&nbsp;</small></div><div>Petugas Gudang<small>&nbsp;</small></div></div></div>`}
+  <div class="sign"><div>Dibuat oleh<br>(Requestor)<small>${esc(w.requestor||'')}</small></div><div>SPV User<small>&nbsp;</small></div><div>SPV Workshop<small>&nbsp;</small></div><div>Manager Workshop<small>&nbsp;</small></div></div></div>`}
 
 function vBPPB(){
   const q=lc(fv('q')),fr=fv('rel');
