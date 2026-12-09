@@ -209,6 +209,7 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 .hb b{background:none;color:var(--ink)}.td-ell{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb .pc{color:var(--muted);font-size:12.5px}
 @media (max-width:640px){.incT td.no,.incT th:first-child{display:none}.incT input.ci{padding:6px;font-size:14px}.incT input.qty{width:64px}.incT td.st{min-width:120px}}
 @media print{.paper .ph>div:last-child{padding-right:14mm}}
+.pth{object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none;background:#f1f5f9}.pth:not([src]){visibility:hidden}
 </style>
 
 <div class="app">
@@ -292,6 +293,51 @@ function renderModal(){
     S.modal=null;renderModal();m.onOk(o)});
 }
 
+
+/* ---------- foto sparepart (disimpan kecil di Firestore: tbl/img_<kode>, indeks: tbl/imgidx) ---------- */
+const IMG={};let IMGIDX=null,IMGLOAD=false;
+async function imgIdx(){if(IMGIDX)return IMGIDX;try{const d=await fdb.doc('tbl/imgidx').get();IMGIDX=new Set(d.exists?((d.data()||{}).codes||[]).map(String):[])}catch(_){IMGIDX=new Set()}return IMGIDX}
+async function getImg(k){k=String(k);if(IMG[k])return IMG[k];try{const d=await fdb.doc('tbl/img_'+k).get();if(d.exists&&d.data().d)IMG[k]=d.data().d}catch(_){}return IMG[k]||null}
+const pth=(k,z=40)=>IMGIDX&&IMGIDX.has(String(k))?`<img class="pth" data-img="${esc(k)}" ${IMG[String(k)]?`src="${IMG[String(k)]}"`:''} alt="Foto ${esc(k)}" style="width:${z}px;height:${z}px" data-act="fotoview" data-v="${esc(k)}">`:'';
+const imgIO='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){imgIO.unobserve(e.target);getImg(e.target.dataset.img).then(u=>{if(u)e.target.src=u})}}),{rootMargin:'200px'}):null;
+function hydrate(){document.querySelectorAll('img[data-img]:not([src])').forEach(im=>imgIO?imgIO.observe(im):getImg(im.dataset.img).then(u=>{if(u)im.src=u}))}
+async function shrink(file,max=400){
+  const url=URL.createObjectURL(file);
+  try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('format'));i.src=url});
+    const sc=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+    let q=.78,d=c.toDataURL('image/jpeg',q);while(d.length>60000&&q>.4){q-=.1;d=c.toDataURL('image/jpeg',q)}return d}
+  finally{URL.revokeObjectURL(url)}}
+const writeIdx=()=>fdb.doc('tbl/imgidx').set({codes:[...IMGIDX]});
+async function putImg(k,file,noIdx){k=String(k);const d=await shrink(file);await fdb.doc('tbl/img_'+k).set({d});IMG[k]=d;(await imgIdx()).add(k);if(!noIdx)await writeIdx()}
+async function delImg(k){k=String(k);await fdb.doc('tbl/img_'+k).delete();delete IMG[k];(await imgIdx()).delete(k);await writeIdx()}
+function popup(html,onMount){const o=document.createElement('div');o.className='modalbg';o.style.zIndex=70;o.innerHTML=`<div class="modal" role="dialog">${html}</div>`;document.body.appendChild(o);
+  const close=()=>o.remove();o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-pclose]'))close()});o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});if(onMount)onMount(o,close);return o}
+async function fotoPopup(k){
+  await imgIdx();const st=rows('stock').find(x=>String(x.kode)===String(k))||{};
+  popup(`<h3>Foto ${esc(k)}</h3><div style="color:var(--muted);margin-bottom:8px">${esc(st.nama||'')}</div><div id="fp_box" style="text-align:center;min-height:120px;display:grid;place-items:center"><span style="color:var(--muted)">Memuat…</span></div><div class="actions" style="flex-wrap:wrap">${canWrite?`<label class="btn pri" style="cursor:pointer">Ambil / pilih foto<input id="fp_f" type="file" accept="image/*" hidden></label><button class="btn del" id="fp_d" hidden>Hapus foto</button>`:''}<button class="btn" data-pclose>Tutup</button></div>`,(o)=>{
+    const box=o.querySelector('#fp_box'),del=o.querySelector('#fp_d');
+    const show=async()=>{const u=IMGIDX.has(String(k))?await getImg(k):null;box.innerHTML=u?`<img src="${u}" alt="Foto ${esc(k)}" style="max-width:100%;max-height:60vh;border-radius:10px;border:1px solid var(--line)">`:'<span style="color:var(--muted)">Belum ada foto untuk barang ini</span>';if(del)del.hidden=!u};
+    show();
+    const f=o.querySelector('#fp_f');if(f)f.addEventListener('change',async()=>{const file=f.files[0];if(!file)return;box.innerHTML='<span style="color:var(--muted)">Menyimpan…</span>';
+      try{await putImg(k,file);toast('Foto disimpan');render()}catch(e){toast(e&&e.message==='format'?'File bukan gambar yang bisa dibaca':'Gagal menyimpan foto')}show()});
+    if(del)del.addEventListener('click',async()=>{try{await delImg(k);toast('Foto dihapus');render()}catch(_){toast('Gagal menghapus foto')}show()})})}
+function bulkPick(){
+  if(!canWrite){toast('Akun Anda hanya bisa melihat data');return}
+  const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.hidden=true;document.body.appendChild(i);
+  i.onchange=()=>{const fl=[...i.files];i.remove();bulkImg(fl)};i.click()}
+async function bulkImg(files){
+  if(!files.length)return;await imgIdx();
+  const codes=new Set(rows('stock').map(x=>String(x.kode))),bad=[],fail=[];let ok=0;
+  const o=popup(`<h3>Unggah foto</h3><div id="bf_s">Memproses 0 / ${files.length}…</div><div class="actions"><button class="btn" data-pclose id="bf_c" disabled>Tutup</button></div>`);
+  for(let n=0;n<files.length;n++){const f=files[n],base=f.name.replace(/\.[^.]+$/,'').trim();
+    let k=codes.has(base)?base:(base.match(/\d{4,}/g)||[]).find(x=>codes.has(x));
+    if(!k){bad.push(f.name)}else{try{await putImg(k,f,true);ok++}catch(_){fail.push(f.name)}}
+    o.querySelector('#bf_s').textContent=`Memproses ${n+1} / ${files.length}…`}
+  try{await writeIdx()}catch(_){}
+  o.querySelector('#bf_s').innerHTML=`<b>${ok}</b> foto tersimpan.${bad.length?`<br><br><b>${bad.length}</b> file tidak cocok dengan Item Code di Stok (nama file harus berisi kode, mis. 129084.jpg):<div style="max-height:160px;overflow:auto;font-size:12.5px;color:var(--muted)">${bad.map(esc).join('<br>')}</div>`:''}${fail.length?`<br><br>Gagal dibaca: ${fail.map(esc).join(', ')}`:''}`;
+  o.querySelector('#bf_c').disabled=false;render()}
+
 /* ---------- aksi ---------- */
 const nextNo=(arr,k='no')=>arr.reduce((a,r)=>Math.max(a,+r[k]||0),0)+1;
 function woFields(){const M0=M();return [
@@ -344,7 +390,11 @@ function addItem(nomor){const st=stockCalc();openForm('Tambah barang ke '+nomor,
  {k:'qty',l:'Jumlah diminta',t:'number',req:1,step:'any'}],{},o=>{
   const it=st.find(s=>String(s.kode)===String(o.item));if(!it){toast('Kode barang tidak ditemukan di stok');return}
   if(o.qty>it.akhir)toast(`Perhatian: jumlah melebihi stok (${it.akhir})`);
-  saveRows('det',[...rows('det'),{bppb:nomor,item:it.kode,qty:o.qty}])})}
+  saveRows('det',[...rows('det'),{bppb:nomor,item:it.kode,qty:o.qty}])});
+  const fi=document.getElementById('f_item'),act=document.querySelector('#mform .actions');
+  if(fi&&act){const pv=document.createElement('div');pv.style.cssText='margin-top:10px;display:flex;gap:10px;align-items:center;min-height:0';act.before(pv);
+    const upd=()=>{const it=st.find(s=>String(s.kode)===String(fi.value).trim());pv.innerHTML=it?`${pth(it.kode,72)}<div><b>${esc(it.nama)}</b><div style="color:var(--muted);font-size:12.5px">Stok ${nf(it.akhir)} ${esc(it.satuan||'')}${it.bin?' · bin '+esc(it.bin):''}</div></div>`:'';hydrate()};
+    fi.addEventListener('input',upd);fi.addEventListener('change',upd)}}
 function stockFields(){return [
  {k:'kode',l:'Kode barang',t:'number',req:1},{k:'nama',l:'Nama sparepart / material',t:'text',req:1,full:1},
  {k:'brand',l:'Brand'},{k:'machine',l:'Mesin'},{k:'satuan',l:'Satuan'},{k:'sloc',l:'SLOC'},{k:'store',l:'Store'},{k:'bin',l:'Bin'},
@@ -388,7 +438,7 @@ function addIncome(pre){
     return {t:'err',m:'Belum punya Item Code. Isi kolom Item Code'};
   }
   const regBtn=i=>canWrite?`<button type="button" class="btn sm" data-reg="${i}">+ Daftarkan</button>`:'';
-  const badge=(x,i)=>x.t==='empty'?'':x.t==='err'?`<span class="ib bad">✗ ${esc(x.m)}</span>${/tidak ditemukan|Isi nama|Belum punya/.test(x.m)?regBtn(i):''}`:x.t==='stock'?`<span class="ib ok">✓ ${esc(x.nama||'')}</span>`:x.t==='part'?`<span class="ib ok">✓ dari List Part, ditambahkan ke Stok · ${esc(x.nama||'')}</span>`:x.t==='nocode'?`<span class="ib warn">+ Item Code diisi ke List Part · ${esc(x.nama||'')}</span>`:`<span class="ib warn">⚠ Item Code baru, dibuat di Stok</span>${regBtn(i)}`;
+  const badge=(x,i)=>x.t==='empty'?'':x.t==='err'?`<span class="ib bad">✗ ${esc(x.m)}</span>${/tidak ditemukan|Isi nama|Belum punya/.test(x.m)?regBtn(i):''}`:x.t==='stock'?`${pth(x.kode,28)}<span class="ib ok">✓ ${esc(x.nama||'')}</span>`:x.t==='part'?`<span class="ib ok">✓ dari List Part, ditambahkan ke Stok · ${esc(x.nama||'')}</span>`:x.t==='nocode'?`<span class="ib warn">+ Item Code diisi ke List Part · ${esc(x.nama||'')}</span>`:`<span class="ib warn">⚠ Item Code baru, dibuat di Stok</span>${regBtn(i)}`;
   const rowHtml=(r,i)=>`<tr data-i="${i}"><td class="no">${i+1}</td><td><input class="ci" data-c="k" value="${esc(r.k)}" aria-label="Item Code" autocomplete="off"></td><td><input class="ci" data-c="n" list="incdl" value="${esc(r.n)}" aria-label="Nama material atau part number" autocomplete="off"></td><td><input class="ci qty" data-c="q" inputmode="decimal" value="${esc(r.q)}" aria-label="Jumlah" autocomplete="off"></td><td class="st">${badge(resolve(r),i)}</td><td><button type="button" class="btn sm" data-del="${i}" aria-label="Hapus baris">✕</button></td></tr>`;
   const L=document.getElementById('layer');
   const fld=(k,l,t='text',extra='')=>`<div class="fld"><label for="inc_${k}">${l}</label><input id="inc_${k}" type="${t}" value="${esc(G[k]??'')}" ${extra}></div>`;
@@ -402,7 +452,7 @@ function addIncome(pre){
   <div class="actions" style="justify-content:space-between"><button type="button" class="btn" id="inc_add">+ Tambah baris</button><span><button type="button" class="btn" data-act="mclose">Batal</button> <button class="btn pri" type="submit">Simpan</button></span></div></form></div>`;
   paint();
   const form=L.querySelector('#incform');
-  const upd=tr=>{const i=+tr.dataset.i;tr.querySelector('.st').innerHTML=badge(resolve(R[i]),i);L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
+  const upd=tr=>{const i=+tr.dataset.i;tr.querySelector('.st').innerHTML=badge(resolve(R[i]),i);hydrate();L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
   const fillFrom=(i,tr,from)=>{
     const r=R[i];
     if(from==='k'){const kt=String(r.k).trim();if(!kt)return;const k=partNum(kt);
@@ -929,7 +979,7 @@ function vPrint(){
   if(!b)return head('Cetak BPPB','Lembar permintaan barang untuk gudang')+bar+'<div class="card empty">Belum ada BPPB. Buat dulu di Register BPPB.</div>';
   const st=stockCalc();const items=rows('det').map((d,i)=>({...d,i})).filter(d=>d.bppb===b.nomor);
   const w=woBy(b.wo);const half=PP().cls==='half';
-  const edit=`<div class="card tw noprint" style="margin-bottom:14px"><h2>Item pada ${esc(b.nomor)}</h2><table><thead><tr><th>Kode</th><th>Nama barang</th><th>Satuan</th><th class="num">Jumlah</th><th class="num">Stok sekarang</th><th></th></tr></thead><tbody>${items.map(d=>{const s=st.find(x=>String(x.kode)===String(d.item));return `<tr><td class="mono">${esc(d.item)}</td><td>${esc(s?s.nama:'(kode tidak ada di stok)')}</td><td>${esc(s?s.satuan:'')}</td><td class="num">${canWrite?`<input type="number" step="any" value="${esc(d.qty??'')}" data-act-change="itemqty" data-v="${d.i}" style="width:80px;text-align:right" aria-label="Jumlah">`:nf(d.qty)}</td><td class="num">${s?nf(s.akhir):''}</td><td>${canWrite?`<button class="btn sm del" data-act="delitem" data-v="${d.i}">Hapus</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Belum ada barang. Klik “+ Barang”.</td></tr>'}</tbody></table></div>`;
+  const edit=`<div class="card tw noprint" style="margin-bottom:14px"><h2>Item pada ${esc(b.nomor)}</h2><table><thead><tr><th>Kode</th><th>Nama barang</th><th>Satuan</th><th class="num">Jumlah</th><th class="num">Stok sekarang</th><th></th></tr></thead><tbody>${items.map(d=>{const s=st.find(x=>String(x.kode)===String(d.item));return `<tr><td class="mono">${esc(d.item)}</td><td><div style="display:flex;gap:8px;align-items:center">${pth(d.item,36)}<span>${esc(s?s.nama:'(kode tidak ada di stok)')}</span></div></td><td>${esc(s?s.satuan:'')}</td><td class="num">${canWrite?`<input type="number" step="any" value="${esc(d.qty??'')}" data-act-change="itemqty" data-v="${d.i}" style="width:80px;text-align:right" aria-label="Jumlah">`:nf(d.qty)}</td><td class="num">${s?nf(s.akhir):''}</td><td>${canWrite?`<button class="btn sm del" data-act="delitem" data-v="${d.i}">Hapus</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Belum ada barang. Klik “+ Barang”.</td></tr>'}</tbody></table></div>`;
   const n=Math.max(half?5:8,items.length);let tr='';
   for(let i=0;i<n;i++){const d=items[i];const s=d&&st.find(x=>String(x.kode)===String(d.item));
     tr+=`<tr><td style="text-align:center">${i+1}</td><td>${d?esc(d.item):''}</td><td>${s?esc(s.nama):''}</td><td>${s?esc(s.satuan||''):''}</td><td style="text-align:right">${d&&d.qty!==''&&d.qty!=null?nf(d.qty):''}</td><td style="text-align:right">${d&&d.qty!==''&&d.qty!=null?nf(d.qty):''}</td><td>${d?esc(w?w.kode:''):''}</td><td>${s?esc([s.store,s.bin].filter(Boolean).join('-')):''}</td><td>${d?esc(w?w.kategori||'':''):''}</td></tr>`}
@@ -950,17 +1000,17 @@ function vStock(){
   const all=stockCalc();const mach=[...new Set(all.flatMap(s=>s.machines))].sort();
   const r=all.filter(s=>(!fs||s.st===fs)&&(!fm||s.machines.includes(fm))&&(!q||lc([s.kode,s.nama,s.brand,s.pn,s.bin,s.machine].join(' ')).includes(q)));
   const c={AMAN:0,'REORDER / MENIPIS':0,'HABIS (0)':0};all.forEach(s=>c[s.st]++);
-  return head('Stok Sparepart',`${r.length} dari ${all.length} item · stok akhir = stok awal + masuk − keluar (BPPB)`,xlBtn('xlgud')+W('addstock','+ Barang'))+`
+  return head('Stok Sparepart',`${r.length} dari ${all.length} item · stok akhir = stok awal + masuk − keluar (BPPB)`,xlBtn('xlgud')+(canWrite?'<button class="btn" data-act="bulkfoto">Unggah foto (banyak)</button>':'')+W('addstock','+ Barang'))+`
   <div class="bar">${searchBox('q','Cari kode, nama, brand, bin…')}${selBox('stat',Object.keys(c).map(k=>({v:k,l:k+' ('+c[k]+')'})),'Semua status')}${selBox('mach',mach,'Semua mesin')}</div>
   <div class="card tw" style="max-height:72vh"><table><thead><tr><th>Kode</th><th>Nama sparepart / material</th><th>Brand</th><th>Mesin</th><th>Lokasi</th><th>Sat.</th><th class="num">Awal</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Akhir</th><th class="num">Min</th><th>Status</th><th></th></tr></thead><tbody>${
-   r.map(s=>`<tr><td class="mono"><button class="btn sm tg" data-act="stx" data-v="${esc(s.kode)}" aria-expanded="${!!(S.stx&&S.stx[s.kode])}" aria-label="Detail transaksi">${S.stx&&S.stx[s.kode]?'▾':'▸'}</button> ${esc(s.kode)}</td><td>${esc(s.nama)}</td><td>${esc(s.brand||'')}</td><td>${esc(s.machine||'')}</td><td class="mono">${esc([s.sloc,s.store,s.bin].filter(Boolean).join(' / '))}</td><td>${esc(s.satuan||'')}</td><td class="num">${nf(s.awal)}</td><td class="num">${nf(s.masuk)}</td><td class="num">${nf(s.keluar)}</td><td class="num"><b>${nf(s.akhir)}</b></td><td class="num">${s.min===''||s.min==null?'':nf(s.min)}</td><td>${stPill(s.st)}</td><td>${canWrite?`<button class="btn sm" data-act="editstock" data-v="${esc(s.kode)}">Ubah</button>`:''}</td></tr>${S.stx&&S.stx[s.kode]?stockTxRow(s):''}`).join('')||'<tr><td colspan="13" class="empty">Tidak ada barang yang cocok.</td></tr>'}</tbody></table></div>`}
+   r.map(s=>`<tr><td class="mono"><button class="btn sm tg" data-act="stx" data-v="${esc(s.kode)}" aria-expanded="${!!(S.stx&&S.stx[s.kode])}" aria-label="Detail transaksi">${S.stx&&S.stx[s.kode]?'▾':'▸'}</button> ${esc(s.kode)}</td><td><div style="display:flex;gap:8px;align-items:center">${pth(s.kode)}<span>${esc(s.nama)}</span></div></td><td>${esc(s.brand||'')}</td><td>${esc(s.machine||'')}</td><td class="mono">${esc([s.sloc,s.store,s.bin].filter(Boolean).join(' / '))}</td><td>${esc(s.satuan||'')}</td><td class="num">${nf(s.awal)}</td><td class="num">${nf(s.masuk)}</td><td class="num">${nf(s.keluar)}</td><td class="num"><b>${nf(s.akhir)}</b></td><td class="num">${s.min===''||s.min==null?'':nf(s.min)}</td><td>${stPill(s.st)}</td><td style="white-space:nowrap">${canWrite?`<button class="btn sm" data-act="foto" data-v="${esc(s.kode)}" aria-label="Foto">📷</button> <button class="btn sm" data-act="editstock" data-v="${esc(s.kode)}">Ubah</button>`:''}</td></tr>${S.stx&&S.stx[s.kode]?stockTxRow(s):''}`).join('')||'<tr><td colspan="13" class="empty">Tidak ada barang yang cocok.</td></tr>'}</tbody></table></div>`}
 
 function vIncome(){
   const r=rows('income').map((x,i)=>({...x,i})).sort((a,b)=>String(b.tanggal).localeCompare(String(a.tanggal)));
   const nc=new Set(rows('part').filter(p=>p.k===''||p.k==null).map(p=>lc([p.p,p.d,p.m].join('|')))).size;
   return head('Barang Masuk','Penerimaan barang menambah stok akhir otomatis',xlBtn('xlgud')+W('addinc','+ Barang masuk'))+(nc?`<div class="banner" role="status">⚠ ${nc} part di List Part belum punya Item Code. <button class="lnk" ${goAtr('part','pf','nocode')}>Lihat daftarnya →</button></div>`:'')+`
   <div class="card tw"><table><thead><tr><th>Tanggal</th><th>Kode</th><th>Nama material</th><th class="num">Qty</th><th>UoM</th><th>No. PO</th><th>No. DO</th><th>No. GR</th><th>Penerima</th><th>Keterangan</th><th></th></tr></thead><tbody>${
-   r.map(x=>{const s=rows('stock').find(z=>String(z.kode)===String(x.kode));return `<tr><td>${fd(x.tanggal)}</td><td class="mono">${esc(x.kode)}</td><td>${esc(s?s.nama:'')}</td><td class="num">${nf(x.qty)}</td><td>${esc(s?s.satuan||'':'')}</td><td>${esc(x.po||'')}</td><td>${esc(x.do||'')}</td><td>${esc(x.gr||'')}</td><td>${esc(x.penerima||'')}</td><td>${esc(x.ket||'')}</td><td>${canWrite?`<button class="btn sm del" data-act="delinc" data-v="${x.i}">Hapus</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="11" class="empty">Belum ada barang masuk. Catat penerimaan pertama dengan “+ Barang masuk”.</td></tr>'}</tbody></table></div>`}
+   r.map(x=>{const s=rows('stock').find(z=>String(z.kode)===String(x.kode));return `<tr><td>${fd(x.tanggal)}</td><td class="mono">${esc(x.kode)}</td><td><div style="display:flex;gap:8px;align-items:center">${pth(x.kode,32)}<span>${esc(s?s.nama:'')}</span></div></td><td class="num">${nf(x.qty)}</td><td>${esc(s?s.satuan||'':'')}</td><td>${esc(x.po||'')}</td><td>${esc(x.do||'')}</td><td>${esc(x.gr||'')}</td><td>${esc(x.penerima||'')}</td><td>${esc(x.ket||'')}</td><td>${canWrite?`<button class="btn sm del" data-act="delinc" data-v="${x.i}">Hapus</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="11" class="empty">Belum ada barang masuk. Catat penerimaan pertama dengan “+ Barang masuk”.</td></tr>'}</tbody></table></div>`}
 
 function vAsset(){
   const q=lc(fv('q')),fs=fv('stat');
@@ -1094,7 +1144,9 @@ function render(){
   const pending=NAMES.filter(n=>!ready[n]);
   const note=pending.length?`<div class="banner" role="status">${esc(loadNote)}</div>`:(!canWrite?'<div class="banner" role="status">Akun Anda hanya bisa melihat data. Minta admin mengubah peran menjadi editor.</div>':'');
   const empty=!pending.length&&!rows('wo').length&&!rows('stock').length?'<div class="banner" role="status">Database masih kosong. Admin bisa memuat data awal lewat menu Impor data (JSON).</div>':'';
+  if(IMGIDX===null&&!IMGLOAD&&fdb){IMGLOAD=true;imgIdx().then(()=>render())}
   document.getElementById('main').innerHTML=note+empty+VF[S.view]()+statusBar();
+  hydrate();
   if(keep){const el=document.getElementById(keep.id);if(el){el.focus();try{el.setSelectionRange(keep.s,keep.e)}catch(_){}}}
 }
 
@@ -1160,7 +1212,7 @@ document.addEventListener('click',e=>{
    drdel:()=>{S.dr.rows.splice(+v,1);if(!S.dr.rows.length)S.dr.rows=blankRows(1);render()},
    drclose:()=>{S.dr.open=false;render()},drsave:saveDraft,
    rel:()=>relDoc(b.dataset.k,v),appr:()=>apprDoc(b.dataset.k,v,b.dataset.r),notif:()=>{const o=docBy(b.dataset.k,v);if(o)notifyBox(b.dataset.k,o)},
-   mv:()=>{S.f.mv=v;render()},stx:()=>{S.stx=S.stx||{};S.stx[v]=!S.stx[v];render()},dtitem:()=>detItem(v),dtunit:()=>detUnit(v),
+   foto:()=>fotoPopup(v),fotoview:()=>fotoPopup(v),bulkfoto:()=>bulkPick(),mv:()=>{S.f.mv=v;render()},stx:()=>{S.stx=S.stx||{};S.stx[v]=!S.stx[v];render()},dtitem:()=>detItem(v),dtunit:()=>detUnit(v),
    xlorder:()=>xl('part-perlu-order-'+today(),[['Perlu Order',needOrder().map(s=>({'Kode':s.kode,'Nama part':s.nama,'Brand':s.brand||'','Mesin':s.machine||'','Satuan':s.satuan||'','Stok sekarang':s.akhir,'Min':s.min,'Max':s.max,'Saran order':s.saran,'Status':s.st}))]]),
    xldet:()=>{const d=S.det;if(d)xl(d.title.replace(/[\/\\:*?"<>|]/g,'-').slice(0,60)+'-'+today(),[[d.title.slice(0,31).replace(/[\/\\:*?\[\]]/g,'-'),d.data.map(r=>Object.fromEntries(d.cols.map(c=>[c[1],r[c[0]]])))]])},
    print:doPrint,pdfup:()=>document.getElementById('pdffile').click(),partimp:()=>document.getElementById('partfile').click(),
