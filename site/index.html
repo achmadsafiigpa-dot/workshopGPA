@@ -198,6 +198,17 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 }
 @media (prefers-reduced-motion:no-preference){.modal{animation:pop .12s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.4}}}
 .incT{width:100%;border-collapse:collapse}.incT th{text-align:left;padding:6px 6px}.incT td{padding:3px 4px;vertical-align:middle}.incT td.no{width:30px;color:var(--muted);text-align:center}.incT input.ci{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit}.incT input.qty{width:90px;text-align:right}.incT td.st{font-size:12px;min-width:160px}.ib.ok{color:#15803d}.ib.warn{color:#b45309}.ib.bad{color:#b91c1c}
+.paper .ph>div:last-child{padding-right:12mm}
+.incT td.st .btn{margin-left:6px;padding:2px 8px;font-size:12px}
+.xrow>td{background:#f6f9fd!important;padding:8px 14px!important}
+.xrow table{width:100%;max-width:860px;font-size:12.5px}
+.btn.tg{padding:2px 8px;min-width:28px}
+.rowa{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px}
+.hb{display:grid;grid-template-columns:minmax(80px,1.1fr) 2fr auto auto;gap:8px 10px;align-items:center;padding:8px 16px 14px;font-size:13.5px}
+.hb .tr{display:block;height:12px;background:#e8eef7;border-radius:99px;overflow:hidden}.hb .tr i{display:block;height:100%;border-radius:99px}
+.hb b{background:none;color:var(--ink)}.td-ell{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb .pc{color:var(--muted);font-size:12.5px}
+@media (max-width:640px){.incT td.no,.incT th:first-child{display:none}.incT input.ci{padding:6px;font-size:14px}.incT input.qty{width:64px}.incT td.st{min-width:120px}}
+@media print{.paper .ph>div:last-child{padding-right:14mm}}
 </style>
 
 <div class="app">
@@ -350,7 +361,7 @@ function incomeCands(){
   return {map,opts,have}}
 function addIncome(pre){
   S.modal=null;
-  const C_=incomeCands(),G={tanggal:today(),...(pre||{})};
+  let C_=incomeCands();const G={tanggal:today(),...(pre||{})};
   let R=(G.rows&&G.rows.length?G.rows:[{},{},{}]).map(r=>({k:r.k||'',n:r.n||'',q:r.q||''}));
   const num=v=>{let t=String(v??'').trim().replace(/\s/g,'');if(t==='')return NaN;if(t.includes(',')&&!t.includes('.'))t=t.replace(',','.');else t=t.replace(/,/g,'');return /^-?\d*\.?\d+$/.test(t)?+t:NaN};
   const norm=s=>lc(String(s||'').trim());
@@ -376,8 +387,9 @@ function addIncome(pre){
     if(c.t==='part')return {t:'part',p:c.p,kode:c.p.k,q,nama:c.p.d||c.p.p};
     return {t:'err',m:'Belum punya Item Code. Isi kolom Item Code'};
   }
-  const badge=x=>x.t==='empty'?'':x.t==='err'?`<span class="ib bad">✗ ${esc(x.m)}</span>`:x.t==='stock'?`<span class="ib ok">✓ ${esc(x.nama||'')}</span>`:x.t==='part'?`<span class="ib ok">✓ dari List Part, ditambahkan ke Stok · ${esc(x.nama||'')}</span>`:x.t==='nocode'?`<span class="ib warn">+ Item Code diisi ke List Part · ${esc(x.nama||'')}</span>`:`<span class="ib warn">⚠ Item Code baru, dibuat di Stok</span>`;
-  const rowHtml=(r,i)=>`<tr data-i="${i}"><td class="no">${i+1}</td><td><input class="ci" data-c="k" value="${esc(r.k)}" aria-label="Item Code" autocomplete="off"></td><td><input class="ci" data-c="n" list="incdl" value="${esc(r.n)}" aria-label="Nama material atau part number" autocomplete="off"></td><td><input class="ci qty" data-c="q" inputmode="decimal" value="${esc(r.q)}" aria-label="Jumlah" autocomplete="off"></td><td class="st">${badge(resolve(r))}</td><td><button type="button" class="btn sm" data-del="${i}" aria-label="Hapus baris">✕</button></td></tr>`;
+  const regBtn=i=>canWrite?`<button type="button" class="btn sm" data-reg="${i}">+ Daftarkan</button>`:'';
+  const badge=(x,i)=>x.t==='empty'?'':x.t==='err'?`<span class="ib bad">✗ ${esc(x.m)}</span>${/tidak ditemukan|Isi nama|Belum punya/.test(x.m)?regBtn(i):''}`:x.t==='stock'?`<span class="ib ok">✓ ${esc(x.nama||'')}</span>`:x.t==='part'?`<span class="ib ok">✓ dari List Part, ditambahkan ke Stok · ${esc(x.nama||'')}</span>`:x.t==='nocode'?`<span class="ib warn">+ Item Code diisi ke List Part · ${esc(x.nama||'')}</span>`:`<span class="ib warn">⚠ Item Code baru, dibuat di Stok</span>${regBtn(i)}`;
+  const rowHtml=(r,i)=>`<tr data-i="${i}"><td class="no">${i+1}</td><td><input class="ci" data-c="k" value="${esc(r.k)}" aria-label="Item Code" autocomplete="off"></td><td><input class="ci" data-c="n" list="incdl" value="${esc(r.n)}" aria-label="Nama material atau part number" autocomplete="off"></td><td><input class="ci qty" data-c="q" inputmode="decimal" value="${esc(r.q)}" aria-label="Jumlah" autocomplete="off"></td><td class="st">${badge(resolve(r),i)}</td><td><button type="button" class="btn sm" data-del="${i}" aria-label="Hapus baris">✕</button></td></tr>`;
   const L=document.getElementById('layer');
   const fld=(k,l,t='text',extra='')=>`<div class="fld"><label for="inc_${k}">${l}</label><input id="inc_${k}" type="${t}" value="${esc(G[k]??'')}" ${extra}></div>`;
   const paint=()=>{L.querySelector('#inc_body').innerHTML=R.map(rowHtml).join('');L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
@@ -390,11 +402,22 @@ function addIncome(pre){
   <div class="actions" style="justify-content:space-between"><button type="button" class="btn" id="inc_add">+ Tambah baris</button><span><button type="button" class="btn" data-act="mclose">Batal</button> <button class="btn pri" type="submit">Simpan</button></span></div></form></div>`;
   paint();
   const form=L.querySelector('#incform');
-  const upd=tr=>{const i=+tr.dataset.i;tr.querySelector('.st').innerHTML=badge(resolve(R[i]));L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
+  const upd=tr=>{const i=+tr.dataset.i;tr.querySelector('.st').innerHTML=badge(resolve(R[i]),i);L.querySelector('#inc_cnt').textContent=R.filter(r=>r.k||r.n||r.q).length};
+  const fillFrom=(i,tr,from)=>{
+    const r=R[i];
+    if(from==='k'){const kt=String(r.k).trim();if(!kt)return;const k=partNum(kt);
+      const st=rows('stock').find(x=>String(x.kode)===String(k)),pp=!st&&rows('part').find(x=>x.k!==''&&x.k!=null&&String(x.k)===String(k));
+      const nm=st?st.nama:pp?(pp.d||pp.p):null;if(nm!=null){r.n=nm;tr.querySelector('[data-c=n]').value=nm}}
+    else{const c=C_.map.get(r.n)||byText(r.n);if(!c)return;
+      const code=c.t==='stock'?c.kode:c.t==='part'?c.p.k:'';
+      if(code!==''&&code!=null){r.k=String(code);tr.querySelector('[data-c=k]').value=r.k;const st=rows('stock').find(x=>String(x.kode)===String(code));r.n=st?st.nama:(c.p&&(c.p.d||c.p.p))||r.n;tr.querySelector('[data-c=n]').value=r.n}}
+    upd(tr)};
   form.addEventListener('input',e=>{const t=e.target,tr=t.closest('tr');if(!tr||!t.dataset.c)return;const i=+tr.dataset.i;R[i][t.dataset.c]=t.value;
-    if(t.dataset.c==='n'&&C_.map.has(t.value)){const c=C_.map.get(t.value);const code=c.t==='stock'?c.kode:c.t==='part'?c.p.k:'';if(code!==''&&code!=null){R[i].k=String(code);const st=rows('stock').find(x=>String(x.kode)===String(code));R[i].n=st?st.nama:(c.p&&(c.p.d||c.p.p))||t.value;tr.querySelector('[data-c=k]').value=R[i].k;t.value=R[i].n}}
+    if(t.dataset.c==='k'){const k=partNum(t.value);if(t.value.trim()&&(rows('stock').some(x=>String(x.kode)===String(k))||rows('part').some(x=>x.k!==''&&x.k!=null&&String(x.k)===String(k))))fillFrom(i,tr,'k')}
+    if(t.dataset.c==='n'&&C_.map.has(t.value))fillFrom(i,tr,'n');
     upd(tr);
     if(i===R.length-1&&(R[i].k||R[i].n||R[i].q)){R.push({k:'',n:'',q:''});L.querySelector('#inc_body').insertAdjacentHTML('beforeend',rowHtml(R[R.length-1],R.length-1))}});
+  form.addEventListener('change',e=>{const t=e.target,tr=t.closest&&t.closest('tr');if(!tr||!t.dataset.c||t.dataset.c==='q')return;fillFrom(+tr.dataset.i,tr,t.dataset.c)});
   form.addEventListener('paste',e=>{
     const t=e.target,tr=t.closest&&t.closest('tr');if(!tr||!t.dataset.c)return;
     const txt=(e.clipboardData||window.clipboardData).getData('text');
@@ -412,10 +435,27 @@ function addIncome(pre){
       while(R.length<=at)R.push({k:'',n:'',q:''});
       R[at]={k,n,q};at++});
     if(!R.length||R[R.length-1].k||R[R.length-1].n||R[R.length-1].q)R.push({k:'',n:'',q:''});
-    paint()});
+    paint();L.querySelectorAll('#inc_body tr').forEach(tr=>{const i=+tr.dataset.i,r=R[i];if(r.k&&!r.n)fillFrom(i,tr,'k');else if(!r.k&&r.n)fillFrom(i,tr,'n')})});
   form.addEventListener('click',e=>{
     const d=e.target.closest('[data-del]');if(d){R.splice(+d.dataset.del,1);if(!R.length)R.push({k:'',n:'',q:''});paint()}
-    if(e.target.id==='inc_add'){R.push({k:'',n:'',q:''});paint()}});
+    if(e.target.id==='inc_add'){R.push({k:'',n:'',q:''});paint()}
+    const rg=e.target.closest('[data-reg]');if(rg)regPopup(+rg.dataset.reg)});
+  function regPopup(i){
+    const r=R[i],o=document.createElement('div');o.className='modalbg';o.style.zIndex=70;
+    const f=(k,l,v='',req='')=>`<div class="fld"><label for="rg_${k}">${l}</label><input id="rg_${k}" value="${esc(v)}" ${req} autocomplete="off"></div>`;
+    o.innerHTML=`<form class="modal" role="dialog" aria-label="Daftar material baru"><h3>Daftarkan material baru</h3><div class="grid2">${f('kode','Item Code *',r.k,'required inputmode="numeric"')}${f('nama','Nama material *',r.n,'required')}${f('pn','Part number')}${f('brand','Brand')}${f('machine','Mesin')}${f('satuan','Satuan','PCS')}${f('bin','Lokasi / bin')}</div><p class="hint" style="color:var(--muted);font-size:12.5px;margin:8px 0 0">Material langsung masuk ke Stok Sparepart (stok awal 0) dan terisi di baris ${i+1}. Halaman barang masuk tidak tertutup.</p><div class="actions"><button type="button" class="btn" id="rg_x">Batal</button><button class="btn pri" type="submit">Simpan material</button></div></form>`;
+    document.body.appendChild(o);const q=id=>o.querySelector('#rg_'+id);
+    const fx=q(r.k?'nama':'kode');if(fx)fx.focus();
+    const close=()=>o.remove();
+    o.addEventListener('click',e=>{if(e.target===o||e.target.id==='rg_x')close()});
+    o.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+    o.querySelector('form').addEventListener('submit',e=>{
+      e.preventDefault();const kode=partNum(q('kode').value),nama=q('nama').value.trim();
+      if(kode===''||!nama){toast('Item Code dan nama wajib diisi');return}
+      if(rows('stock').some(x=>String(x.kode)===String(kode))){toast('Item Code sudah terdaftar di Stok');return}
+      saveRows('stock',[...rows('stock'),{kode,nama,brand:q('brand').value.trim(),machine:q('machine').value.trim(),pn:q('pn').value.trim(),satuan:q('satuan').value.trim()||'PCS',sloc:'',store:'',bin:q('bin').value.trim(),awal:0,min:'',max:'',category:''}]);
+      C_=incomeCands();const dl=L.querySelector('#incdl');if(dl)dl.innerHTML=C_.opts.slice(0,3000).map(x=>`<option value="${esc(x)}">`).join('');
+      R[i].k=String(kode);R[i].n=nama;close();paint();toast('Material didaftarkan')})}
   form.addEventListener('submit',e=>{
     e.preventDefault();
     const hdr={tanggal:form.querySelector('#inc_tanggal').value,po:form.querySelector('#inc_po').value.trim(),do:form.querySelector('#inc_do').value.trim(),gr:form.querySelector('#inc_gr').value.trim(),penerima:form.querySelector('#inc_penerima').value.trim(),ket:form.querySelector('#inc_ket').value.trim()};
@@ -585,10 +625,18 @@ function svgTrend(ms){
   const bars=ms.map((m,i)=>`<rect x="${x(i)-bw/2}" y="${y(m.total)}" width="${bw}" height="${T+ih-y(m.total)}" rx="4" fill="#1d6ff2"/><text x="${x(i)}" y="${y(m.total)-6}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f2347">${m.total}</text><text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="#475569">${m.l}</text>`).join('');
   const line=(k,c)=>`<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${ms.map((m,i)=>x(i)+','+y(m[k])).join(' ')}"/>`+ms.map((m,i)=>`<circle cx="${x(i)}" cy="${y(m[k])}" r="4" fill="#fff" stroke="${c}" stroke-width="2.5"/>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tren work order per bulan" style="width:100%;height:auto">${g}${bars}${line('done','#22c55e')}${line('late','#f97316')}</svg>`}
-function svgDonut(parts,total){
+function svgDonut(parts,total,lbl='Total WO',ctr){
   const r=62,C=2*Math.PI*r;let off=0;
   const segs=parts.filter(p=>p.n>0).map(p=>{const len=total?p.n/total*C:0;const s=`<circle r="${r}" cx="90" cy="90" fill="none" stroke="${p.c}" stroke-width="28" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)"/>`;off+=len;return s}).join('');
-  return `<svg viewBox="0 0 180 180" role="img" aria-label="Status work order" style="width:100%;max-width:190px"><circle r="${r}" cx="90" cy="90" fill="none" stroke="#e3e9f2" stroke-width="28"/>${segs}<text x="90" y="92" text-anchor="middle" font-size="30" font-weight="800" fill="#0f2347">${total}</text><text x="90" y="112" text-anchor="middle" font-size="12" fill="#64748b">Total WO</text></svg>`}
+  return `<svg viewBox="0 0 180 180" role="img" aria-label="Status work order" style="width:100%;max-width:190px"><circle r="${r}" cx="90" cy="90" fill="none" stroke="#e3e9f2" stroke-width="28"/>${segs}<text x="90" y="92" text-anchor="middle" font-size="30" font-weight="800" fill="#0f2347">${ctr!=null?ctr:total}</text><text x="90" y="112" text-anchor="middle" font-size="12" fill="#64748b">${esc(lbl)}</text></svg>`}
+function svgLine(ms){
+  const W=520,H=230,L=44,R=14,T=22,B=28,iw=W-L-R,ih=H-T-B,n=ms.length;
+  const mx=Math.max(1,...ms.map(m=>Math.max(m.t,m.mn||0))),st=nicestep(mx),top=Math.ceil(mx/st)*st;
+  const y=v=>T+ih-(v/top)*ih,x=i=>n<2?L+iw/2:L+iw*i/(n-1);
+  let g='';for(let v=0;v<=top;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e9f2"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#64748b">${nf(v)}</text>`;
+  const pts=k=>ms.map((m,i)=>x(i)+','+y(m[k])).join(' ');
+  const hasMin=ms.some(m=>m.mn>0);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tren total stok" style="width:100%;height:auto">${g}${hasMin?`<polyline fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="6 5" points="${pts('mn')}"/>`:''}<polyline fill="none" stroke="#1d6ff2" stroke-width="2.5" points="${pts('t')}"/>${ms.map((m,i)=>`<circle cx="${x(i)}" cy="${y(m.t)}" r="4" fill="#fff" stroke="#1d6ff2" stroke-width="2.5"/><text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="#475569">${m.l}</text>${i===n-1?`<text x="${x(i)}" y="${y(m.t)-10}" text-anchor="end" font-size="12" font-weight="700" fill="#0f2347">${nf(m.t)}</text>`:''}`).join('')}</svg>`}
 function svgBars(items){
   const W=420,H=240,L=34,R=8,T=24,B=50,iw=W-L-R,ih=H-T-B,n=Math.max(1,items.length),cols=['#1d6ff2','#22c55e','#f59e0b','#7c6cf0','#94a3b8'];
   const mx=Math.max(1,...items.map(i=>i.n)),st=nicestep(mx),top=Math.ceil(mx/st)*st,y=v=>T+ih-(v/top)*ih,slot=iw/n,x=i=>L+slot*i+slot/2,bw=Math.min(54,slot*.55);
@@ -682,12 +730,15 @@ function detItem(k){const per=fv('gp','90');const d=outRows().filter(o=>inPer(o.
   showDetail('Pengeluaran · '+(s.nama||k),`Kode ${esc(k)} · ${d.length} transaksi · total qty ${nf(d.reduce((a,x)=>a+x.qty,0))} ${esc(s.satuan||'')}`,[['tgl','Tanggal'],['bppb','No. BPPB'],['wo','No. WO'],['unit','Unit'],['unitNama','Nama unit'],['qty','Qty',1]],d)}
 
 function vDashG(){
-  const st=stockCalc(),mon=ym(today());
+  const stAll=stockCalc(),mon=ym(today());
+  const sl=s=>s.sloc||s.store||'',wh=[...new Set(stAll.map(sl).filter(Boolean))].sort(),cats=[...new Set(stAll.map(s=>s.category).filter(Boolean))].sort();
+  const fw=fv('gw'),fc=fv('gc');
+  const st=stAll.filter(s=>(!fw||sl(s)===fw)&&(!fc||s.category===fc));const codes=new Set(st.map(s=>String(s.kode)));
   const bm=rows('bppb').filter(b=>ym(b.tanggal)===mon),bs=new Set(bm.map(b=>b.nomor));
   const kM=rows('det').filter(d=>bs.has(d.bppb)).reduce((a,d)=>a+(+d.qty||0),0);
   const mM=rows('income').filter(i=>ym(i.tanggal)===mon).reduce((a,i)=>a+(+i.qty||0),0);
-  const need=needOrder(),per=fv('gp','90');
-  const out=outRows().filter(o=>inPer(o.tgl,per));
+  const need=needOrder().filter(s=>codes.has(String(s.kode))),per=fv('gp','90');
+  const out=outRows().filter(o=>inPer(o.tgl,per)&&codes.has(String(o.item)));
   const U={};out.forEach(o=>{const k=o.unit||'(tanpa unit)';const u=U[k]||(U[k]={k,nama:o.unitNama,b:new Set(),n:0,q:0,last:''});u.b.add(o.bppb);u.n++;u.q+=o.qty;if(o.tgl>u.last)u.last=o.tgl});
   const units=Object.values(U).sort((a,b)=>b.q-a.q);
   const MV={};out.forEach(o=>{const k=String(o.item);const m=MV[k]||(MV[k]={k:o.item,nama:o.nama,q:0,n:0,last:''});m.q+=o.qty;m.n++;if(o.tgl>m.last)m.last=o.tgl});
@@ -698,16 +749,65 @@ function vDashG(){
   const sum=a=>a.reduce((x,m)=>x+m.q,0);
   const kp=(at,l,v,s,col)=>`<div class="card kpi click" ${at} tabindex="0" role="button"><div class="l">${l}</div><div class="v"${col?` style="color:${col}"`:''}>${v}</div><div class="s">${s}</div></div>`;
   const tile=(k,l,a,c)=>`<div class="card kpi click" data-act="mv" data-v="${k}" tabindex="0" role="button" style="${cat===k?'border-color:var(--brand);background:var(--brand-soft)':''}"><div class="l">${l}</div><div class="v">${a.length}<span style="font-size:16px;color:var(--muted)"> item</span></div><div class="s">${c}</div></div>`;
-  return head('Dashboard Gudang','Stok, permintaan barang, dan penerimaan',xlBtn('xlgud'))+`
+
+  const cI=st.filter(s=>s.st==='AMAN').length,cL=st.filter(s=>s.st==='REORDER / MENIPIS').length,cO=st.filter(s=>s.st.startsWith('HABIS')).length,tot=st.length;
+  const pc=n=>tot?(n/tot*100).toFixed(1).replace('.0','')+'%':'0%';
+  const stk=a=>go2('stock','stat',a);
+  function go2(v,fk,fvv){return `data-act="go" data-view="${v}" data-fk="${fk}" data-fv="${esc(fvv)}"`}
+  const gk2=(c,ic,l,v,b,at)=>`<div class="gk ${c}" ${at} tabindex="0" role="button"><span class="gi">${ico(ic,30)}</span><div><div class="gl">${l}</div><div class="gv">${v}${b?`<em>${b}</em>`:''}</div></div></div>`;
+  const pills=`<label class="periodpill">${ico('cal',18)}<select id="s_gp" data-bind="gp" aria-label="Periode">${opt([...PERIODS,{v:'all',l:'Semua waktu'}],per)}</select></label>`+(wh.length>1?`<label class="periodpill">${ico('plant',18)}<select id="s_gw" data-bind="gw" aria-label="Gudang">${opt(wh,fw,'Semua gudang')}</select></label>`:'')+(cats.length>1?`<label class="periodpill">${ico('part',18)}<select id="s_gc" data-bind="gc" aria-label="Kategori">${opt(cats,fc,'Semua kategori')}</select></label>`:'');
+  // tren stok 6 bulan (hanya bila ada transaksi)
+  const nowD=new Date(),ms=[];
+  for(let i=5;i>=0;i--){const d=new Date(nowD.getFullYear(),nowD.getMonth()-i,1),k=d.getFullYear()+'-'+pad(d.getMonth()+1,2);ms.push({k,l:MON[d.getMonth()]})}
+  const bb={};rows('bppb').forEach(b=>bb[b.nomor]=b.tanggal||'');
+  const incA=rows('income').filter(i=>codes.has(String(i.kode))&&i.tanggal),detA=rows('det').filter(d=>codes.has(String(d.item))&&bb[d.bppb]);
+  const base=st.reduce((a,x)=>a+(+x.awal||0),0),sumMin=st.reduce((a,x)=>a+(+x.min||0),0);
+  ms.forEach(m=>{const e=m.k+'-31';m.t=base+incA.filter(i=>i.tanggal<=e).reduce((a,i)=>a+(+i.qty||0),0)-detA.filter(d=>bb[d.bppb]<=e).reduce((a,d)=>a+(+d.qty||0),0);m.mn=sumMin});
+  const hasTr=incA.length+detA.length>0&&ms.some(m=>m.t!==ms[0].t);
+  // stok per kategori (atau per mesin bila kategori kosong)
+  const G={};let gl='Kategori';
+  const useCat=st.some(s=>s.category);if(!useCat)gl='Mesin';
+  st.forEach(s=>{const ks=useCat?[s.category||'Lainnya']:(s.machines&&s.machines.length?[s.machines[0]]:['Lainnya']);ks.forEach(k=>G[k]=(G[k]||0)+1)});
+  let gr=Object.entries(G).sort((a,b)=>b[1]-a[1]);if(gr.length>5){const rest=gr.slice(4).reduce((a,x)=>a+x[1],0);gr=[...gr.slice(0,4),['Lainnya',rest]]}
+  gr=gr.filter(x=>x[0]!=='Lainnya'||gr.length>1);
+  const hasGr=gr.length>1||(gr.length===1&&gr[0][0]!=='Lainnya');
+  const COL=['#1d6ff2','#22c55e','#f59e0b','#7c6cf0','#94a3b8'];
+  const gmax=Math.max(1,...gr.map(x=>x[1]));
+  const top5=mv.slice(0,5),alert5=need.slice(0,5);
+  // donut pengeluaran
+  const grp=fn=>{const m={};out.forEach(o=>{const k=fn(o);m[k]=(m[k]||0)+o.qty});let a=Object.entries(m).sort((x,y)=>y[1]-x[1]);if(a.length>4){const rest=a.slice(3).reduce((q,x)=>q+x[1],0);a=[...a.slice(0,3),['Lainnya',rest]]}return a};
+  const dn=(a)=>{const t=a.reduce((x,y)=>x+y[1],0);if(!t||a.length<2)return '';const parts=a.map((x,i)=>({n:x[1],c:COL[i]}));
+    return `<div class="wb donut">${svgDonut(parts,t,'Total qty',Math.round(a[0][1]/t*100)+'%')}<div>${a.map((x,i)=>`<div class="lg"><i style="background:${COL[i]}"></i><div>${esc(x[0])}<br><b>${nf(x[1])}</b> <span>(${(x[1]/t*100).toFixed(0)}%)</span></div></div>`).join('')}</div></div>`};
+  const eWO=dn(grp(o=>(woBy(o.wo)||{}).kategori||'Tanpa kategori')),eUn=dn(grp(o=>o.unit||'(tanpa unit)'));
+  const stDon=tot?`<div class="wb donut">${svgDonut([{n:cI,c:'#22c55e'},{n:cL,c:'#f59e0b'},{n:cO,c:'#ef4444'}],tot,'Total item',pc(cI))}<div>${[['In Stock',cI,'#22c55e'],['Low Stock',cL,'#f59e0b'],['Out of Stock',cO,'#ef4444']].map(x=>`<div class="lg"><i style="background:${x[2]}"></i><div>${x[0]}<br><b>${nf(x[1])}</b> <span>(${pc(x[1])})</span></div></div>`).join('')}</div></div>`:'';
+  const trk=hasTr?`<div class="wb"><div class="lgd"><span class="lg"><i style="background:#1d6ff2"></i>Total stok</span>${sumMin>0?'<span class="lg"><i style="background:#22c55e"></i>Total minimum</span>':''}</div>${svgLine(ms)}</div>`:'';
+  const spill=x=>x.st.startsWith('HABIS')?'<span class="pill p-bad">Out of Stock</span>':'<span class="pill p-warn">Low Stock</span>';
+  return head('Dashboard Gudang','Spareparts Stock Dashboard',pills+xlBtn('xlgud'))+`
+  <div class="gks">
+   ${gk2('blue','dashg','Total Item',nf(tot),'',stk(''))}
+   ${gk2('green','check','In Stock',nf(cI),pc(cI),stk('AMAN'))}
+   ${gk2('orange','alert','Low Stock',nf(cL),pc(cL),stk('REORDER / MENIPIS'))}
+   ${gk2('red','alert','Out of Stock',nf(cO),pc(cO),stk('HABIS (0)'))}
+  </div>
+  <div class="rowa" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+   ${stDon?wcard('Stock Status','pie',stDon):''}
+   ${trk?`<div style="grid-column:span 2;min-width:0">${wcard('Stock Trend','dashg',trk)}</div>`:''}
+  </div>
+  <div class="rowa">
+   ${hasGr?wcard('Stok per '+gl,'part',`<div class="hb">${gr.map((x,i)=>`<span>${esc(x[0])}</span><span class="tr"><i style="width:${x[1]/gmax*100}%;background:${COL[i%5]}"></i></span><b>${nf(x[1])}</b><span class="pc">${pc(x[1])}</span>`).join('')}</div>`):''}
+   ${top5.length?wcard('Top 5 Fast Moving Items','dashg',`<div class="tw"><table><thead><tr><th>#</th><th>Kode</th><th>Deskripsi</th><th class="num">Qty</th></tr></thead><tbody>${top5.map((m,i)=>`<tr class="click" data-act="dtitem" data-v="${esc(m.k)}" tabindex="0" role="button"><td>${i+1}</td><td class="mono">${esc(m.k)}</td><td class="td-ell" title="${esc(m.nama)}">${esc(m.nama)}</td><td class="num"><b>${nf(m.q)}</b></td></tr>`).join('')}</tbody></table></div>`):''}
+   ${alert5.length?wcard('Stock Alert','alert',`<div class="tw"><table><thead><tr><th>#</th><th>Kode</th><th>Deskripsi</th><th class="num">Stok</th><th>Status</th></tr></thead><tbody>${alert5.map((x,i)=>`<tr class="click" data-act="dtitem" data-v="${esc(x.kode)}" tabindex="0" role="button"><td>${i+1}</td><td class="mono">${esc(x.kode)}</td><td class="td-ell" title="${esc(x.nama)}">${esc(x.nama)}</td><td class="num"><b>${nf(x.akhir)}</b></td><td>${spill(x)}</td></tr>`).join('')}</tbody></table></div>`,`<button class="lnk2" ${stk('REORDER / MENIPIS')}>Lihat semua →</button>`):''}
+  </div>
+  ${eWO||eUn?`<div class="rowa">${eWO?wcard('Pengeluaran per kategori WO','clip',eWO):''}${eUn?wcard('Pengeluaran per unit / mesin','plant',eUn):''}</div>`:''}
   <div class="kpis">
-   ${kp('data-act="go" data-view="stock" data-fk="stat" data-fv="REORDER / MENIPIS"','Part perlu di-order',need.length,`dari ${st.length} item stok`,need.length?'var(--bad)':'var(--ok)')}
    ${kp(goAtr('bppb'),'BPPB bulan ini',bm.length,`${rows('bppb').length} total`)}
    ${kp(goAtr('bppb'),'Barang keluar bulan ini',nf(kM),'total qty dari BPPB')}
    ${kp(goAtr('income'),'Barang masuk bulan ini',nf(mM),'total qty penerimaan')}
+   ${kp(stk('REORDER / MENIPIS'),'Part perlu di-order',need.length,`dari ${st.length} item stok`,need.length?'var(--bad)':'var(--ok)')}
   </div>
   <div class="card" style="margin-bottom:12px"><h2>Part yang perlu di-order</h2><div class="bar" style="padding:8px 14px 0"><span style="color:var(--muted);font-size:12.5px">Saran order = stok maksimum (atau 2 × minimum jika maksimum kosong) dikurangi stok sekarang, minimal 1. Isi Min dan Max di Stok Sparepart agar saran lebih tepat</span><span class="spacer"></span><button class="btn" data-act="xlorder">Unduh Excel</button></div><div class="tw" style="max-height:360px"><table><thead><tr><th>Kode</th><th>Nama part</th><th>Mesin</th><th class="num">Stok</th><th class="num">Min</th><th class="num">Max</th><th class="num">Saran order</th><th>Status</th></tr></thead><tbody>${
    need.map(s=>`<tr class="click" data-act="dtitem" data-v="${esc(s.kode)}" tabindex="0" role="button"><td class="mono">${esc(s.kode)}</td><td>${esc(s.nama)}<div style="font-size:12px;color:var(--muted)">${esc(s.brand||'')}</div></td><td>${esc(s.machine||'')}</td><td class="num"><b>${nf(s.akhir)}</b></td><td class="num">${s.min===''||s.min==null?'':nf(s.min)}</td><td class="num">${s.max===''||s.max==null?'':nf(s.max)}</td><td class="num"><b>${nf(s.saran)}</b> ${esc(s.satuan||'')}</td><td>${stPill(s.st)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Semua stok aman, tidak ada yang perlu di-order</td></tr>'}</tbody></table></div></div>
-  <div class="bar" style="align-items:center"><b>Analisis pengeluaran barang</b>${selBox('gp',[...PERIODS,{v:'all',l:'Semua waktu'}],'Periode')}<span style="color:var(--muted);font-size:12.5px">${out.length} baris pengeluaran · ${mv.length} jenis barang</span></div>
+  <div class="bar" style="align-items:center"><b>Analisis pengeluaran barang</b><span style="color:var(--muted);font-size:12.5px">${out.length} baris pengeluaran · ${mv.length} jenis barang</span></div>
   <div class="cols">
    <div class="card"><h2>Pengeluaran barang per nomor unit</h2><div class="tw" style="max-height:420px"><table><thead><tr><th>Unit</th><th>Nama</th><th class="num">BPPB</th><th class="num">Item</th><th class="num">Total qty</th><th>Terakhir</th></tr></thead><tbody>${
     units.map(u=>`<tr class="click" data-act="dtunit" data-v="${esc(u.k)}" tabindex="0" role="button"><td class="mono">${esc(u.k)}</td><td>${esc(u.nama)}</td><td class="num">${u.b.size}</td><td class="num">${u.n}</td><td class="num"><b>${nf(u.q)}</b></td><td>${fd(u.last)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Belum ada pengeluaran pada periode ini</td></tr>'}</tbody></table></div><div class="in" style="font-size:12px;color:var(--muted)">Klik baris untuk melihat rincian barang yang keluar.</div></div>
@@ -838,6 +938,13 @@ function vPrint(){
   <table><thead><tr><th rowspan="2" style="width:30px">No</th><th rowspan="2">Kode material</th><th rowspan="2">Nama barang</th><th rowspan="2">Satuan</th><th colspan="2">Jumlah</th><th rowspan="2">Untuk keperluan</th><th rowspan="2">Lokasi</th><th rowspan="2">Catatan</th></tr><tr><th>Diminta</th><th>Dikeluarkan</th></tr></thead><tbody>${tr}</tbody></table>
   <div class="sign"><div>Diminta oleh<small>${esc(b.requestor||'')}</small></div><div>Approval<small>${esc(b.approval||'')}</small></div><div>Mengetahui<small>${esc(b.mengetahui||'')}</small></div><div>Diterima<small>${esc(b.diterima||'')}</small></div></div></div>`}
 
+function stockTxRow(s){
+  const bb={};rows('bppb').forEach(b=>bb[b.nomor]=b);
+  const T_=[];
+  rows('income').forEach(i=>{if(String(i.kode)===String(s.kode))T_.push({tgl:i.tanggal||'',j:'Masuk',doc:[i.po&&'PO '+i.po,i.do&&'DO '+i.do,i.gr&&'GR '+i.gr].filter(Boolean).join(' · '),ket:[i.penerima,i.ket].filter(Boolean).join(' · '),q:+i.qty||0})});
+  rows('det').forEach(d=>{if(String(d.item)===String(s.kode)){const b=bb[d.bppb]||{},w=woBy(b.wo)||{};T_.push({tgl:b.tanggal||'',j:'Keluar',doc:d.bppb,ket:[b.wo,w.kode&&woName(w)?w.kode+' '+woName(w):w.kode].filter(Boolean).join(' · '),q:-(+d.qty||0)})}});
+  T_.sort((a,b)=>String(b.tgl).localeCompare(String(a.tgl)));
+  return `<tr class="xrow"><td colspan="13"><b>Transaksi ${esc(s.kode)}</b> · ${T_.length} transaksi · stok awal ${nf(s.awal)} → akhir <b>${nf(s.akhir)}</b><table style="margin-top:6px"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Dokumen</th><th>Keterangan</th><th class="num">Qty</th></tr></thead><tbody>${T_.map(t=>`<tr><td>${fd(t.tgl)}</td><td>${t.j==='Masuk'?'<span class="pill p-ok">Masuk</span>':'<span class="pill p-warn">Keluar</span>'}</td><td>${esc(t.doc)}</td><td>${esc(t.ket)}</td><td class="num"><b>${t.q>0?'+':''}${nf(t.q)}</b></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Belum ada transaksi masuk atau keluar</td></tr>'}<tr><td colspan="4"><i>Stok awal</i></td><td class="num">${nf(s.awal)}</td></tr></tbody></table></td></tr>`}
 function vStock(){
   const q=lc(fv('q')),fs=fv('stat'),fm=fv('mach');
   const all=stockCalc();const mach=[...new Set(all.flatMap(s=>s.machines))].sort();
@@ -846,7 +953,7 @@ function vStock(){
   return head('Stok Sparepart',`${r.length} dari ${all.length} item · stok akhir = stok awal + masuk − keluar (BPPB)`,xlBtn('xlgud')+W('addstock','+ Barang'))+`
   <div class="bar">${searchBox('q','Cari kode, nama, brand, bin…')}${selBox('stat',Object.keys(c).map(k=>({v:k,l:k+' ('+c[k]+')'})),'Semua status')}${selBox('mach',mach,'Semua mesin')}</div>
   <div class="card tw" style="max-height:72vh"><table><thead><tr><th>Kode</th><th>Nama sparepart / material</th><th>Brand</th><th>Mesin</th><th>Lokasi</th><th>Sat.</th><th class="num">Awal</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Akhir</th><th class="num">Min</th><th>Status</th><th></th></tr></thead><tbody>${
-   r.map(s=>`<tr><td class="mono">${esc(s.kode)}</td><td>${esc(s.nama)}</td><td>${esc(s.brand||'')}</td><td>${esc(s.machine||'')}</td><td class="mono">${esc([s.sloc,s.store,s.bin].filter(Boolean).join(' / '))}</td><td>${esc(s.satuan||'')}</td><td class="num">${nf(s.awal)}</td><td class="num">${nf(s.masuk)}</td><td class="num">${nf(s.keluar)}</td><td class="num"><b>${nf(s.akhir)}</b></td><td class="num">${s.min===''||s.min==null?'':nf(s.min)}</td><td>${stPill(s.st)}</td><td>${canWrite?`<button class="btn sm" data-act="editstock" data-v="${esc(s.kode)}">Ubah</button>`:''}</td></tr>`).join('')||'<tr><td colspan="13" class="empty">Tidak ada barang yang cocok.</td></tr>'}</tbody></table></div>`}
+   r.map(s=>`<tr><td class="mono"><button class="btn sm tg" data-act="stx" data-v="${esc(s.kode)}" aria-expanded="${!!(S.stx&&S.stx[s.kode])}" aria-label="Detail transaksi">${S.stx&&S.stx[s.kode]?'▾':'▸'}</button> ${esc(s.kode)}</td><td>${esc(s.nama)}</td><td>${esc(s.brand||'')}</td><td>${esc(s.machine||'')}</td><td class="mono">${esc([s.sloc,s.store,s.bin].filter(Boolean).join(' / '))}</td><td>${esc(s.satuan||'')}</td><td class="num">${nf(s.awal)}</td><td class="num">${nf(s.masuk)}</td><td class="num">${nf(s.keluar)}</td><td class="num"><b>${nf(s.akhir)}</b></td><td class="num">${s.min===''||s.min==null?'':nf(s.min)}</td><td>${stPill(s.st)}</td><td>${canWrite?`<button class="btn sm" data-act="editstock" data-v="${esc(s.kode)}">Ubah</button>`:''}</td></tr>${S.stx&&S.stx[s.kode]?stockTxRow(s):''}`).join('')||'<tr><td colspan="13" class="empty">Tidak ada barang yang cocok.</td></tr>'}</tbody></table></div>`}
 
 function vIncome(){
   const r=rows('income').map((x,i)=>({...x,i})).sort((a,b)=>String(b.tanggal).localeCompare(String(a.tanggal)));
@@ -1053,7 +1160,7 @@ document.addEventListener('click',e=>{
    drdel:()=>{S.dr.rows.splice(+v,1);if(!S.dr.rows.length)S.dr.rows=blankRows(1);render()},
    drclose:()=>{S.dr.open=false;render()},drsave:saveDraft,
    rel:()=>relDoc(b.dataset.k,v),appr:()=>apprDoc(b.dataset.k,v,b.dataset.r),notif:()=>{const o=docBy(b.dataset.k,v);if(o)notifyBox(b.dataset.k,o)},
-   mv:()=>{S.f.mv=v;render()},dtitem:()=>detItem(v),dtunit:()=>detUnit(v),
+   mv:()=>{S.f.mv=v;render()},stx:()=>{S.stx=S.stx||{};S.stx[v]=!S.stx[v];render()},dtitem:()=>detItem(v),dtunit:()=>detUnit(v),
    xlorder:()=>xl('part-perlu-order-'+today(),[['Perlu Order',needOrder().map(s=>({'Kode':s.kode,'Nama part':s.nama,'Brand':s.brand||'','Mesin':s.machine||'','Satuan':s.satuan||'','Stok sekarang':s.akhir,'Min':s.min,'Max':s.max,'Saran order':s.saran,'Status':s.st}))]]),
    xldet:()=>{const d=S.det;if(d)xl(d.title.replace(/[\/\\:*?"<>|]/g,'-').slice(0,60)+'-'+today(),[[d.title.slice(0,31).replace(/[\/\\:*?\[\]]/g,'-'),d.data.map(r=>Object.fromEntries(d.cols.map(c=>[c[1],r[c[0]]])))]])},
    print:doPrint,pdfup:()=>document.getElementById('pdffile').click(),partimp:()=>document.getElementById('partfile').click(),
