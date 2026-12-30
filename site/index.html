@@ -1,6 +1,6 @@
 <title>Work Order dan BPPB</title>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: sidebar navigasi + area kerja berbentuk tabel; lembar cetak WO dan BPPB tampil sebagai kertas putih */
@@ -210,6 +210,29 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 @media (max-width:640px){.incT td.no,.incT th:first-child{display:none}.incT input.ci{padding:6px;font-size:14px}.incT input.qty{width:64px}.incT td.st{min-width:120px}}
 @media print{.paper .ph>div:last-child{padding-right:14mm}}
 .pth{object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none;background:#f1f5f9}.pth:not([src]){visibility:hidden}
+/* mobile app */
+.app{display:block}nav.side{display:none}
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.btn{border-radius:12px;min-height:38px}.btn.sm{min-height:32px}.card{border-radius:18px}
+.top{background:linear-gradient(135deg,#0a2a5c,#1d5fd8);color:#fff;padding:16px;border-radius:20px}.top .sub{color:#d3def0}.top h1{font-size:21px}
+#bot{position:fixed;z-index:40;left:50%;transform:translateX(-50%);width:min(560px,100%);bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px #0a2a5c22;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+#bot[hidden],#sheet[hidden]{display:none}
+#bot button,.mg button{position:relative;flex:1;min-width:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted);padding:7px 2px;border-radius:14px;cursor:pointer}
+#bot [aria-current],.mg [aria-current]{background:var(--brand-soft);color:var(--brand);font-weight:700}
+#bot em{position:absolute;top:2px;right:18%;background:var(--bad);color:#fff;border-radius:99px;padding:0 6px;font-style:normal}
+#sheet{position:fixed;inset:0;background:#0a2a5c88;z-index:45;display:flex;align-items:flex-end;justify-content:center}
+#sheet>div{background:#fff;width:min(560px,100%);max-height:80vh;overflow:auto;border-radius:24px 24px 0 0;padding:16px 16px 100px}
+.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tik{padding:14px;margin-bottom:12px}.tik h3{margin:2px 0}.tik small{color:var(--muted)}
+.login{max-width:400px;margin:4vh auto}.lg-top{background:linear-gradient(135deg,#0a2a5c,#1d5fd8);color:#fff;text-align:center;padding:36px 16px;border-radius:28px;margin-bottom:14px}.lg-top h1{margin:0}
+.po{display:none}
+.stks{display:grid;grid-template-columns:repeat(auto-fill,95mm);gap:4mm;overflow:auto;justify-content:center}
+.stk{width:95mm;height:50mm;background:#fff;color:#000;border:1.5px solid #000;border-radius:2mm;overflow:hidden;break-inside:avoid;font-size:9pt}
+.sh{background:#0a2a5c;color:#fff;padding:1mm 3mm;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sb{display:flex;justify-content:space-between;gap:2mm;padding:2mm 3mm}.sb i{width:24mm;flex:none}.sb svg{width:100%;height:auto}
+.stk b{font-size:13pt}.nm{font-weight:600;max-height:16mm;overflow:hidden}.big{font-size:17pt;font-weight:800}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}input,select,textarea{font-size:16px!important}.statusbar{display:none}}
+@media print{#bot,#sheet{display:none!important}main{padding:0}.po{display:inline}.stks{grid-template-columns:95mm 95mm;overflow:visible}}
 </style>
 
 <div class="app">
@@ -222,6 +245,8 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<nav id="bot" class="noprint" aria-label="Navigasi" hidden></nav><div id="sheet" class="noprint" hidden><div></div></div>
 <input type="file" id="impfile" accept="application/json,.json" hidden>
 <input type="file" id="pdffile" accept="application/pdf,.pdf" hidden>
 <input type="file" id="partfile" accept=".xlsx,.xls,.ods,.csv" hidden>
@@ -1273,6 +1298,112 @@ document.addEventListener('change',e=>{
   if(a==='assetstat')saveRows('asset',rows('asset').map(x=>x.kode===v?{...x,status:t.value}:x));
   if(a==='kode'){const m=JSON.parse(JSON.stringify(M()));m.kode=t.value.trim().toUpperCase()||'MTC';save('master',m)}
 });
+
+/* ========== MOBILE, ROLE, APPROVAL, OPNAME, STIKER ========== */
+const RN={admin:'Admin',planner:'Planner',mekanik:'Mekanik',gudang:'Petugas Gudang',spv:'SPV Warehouse',manager:'Manager Workshop'};
+const sp=s=>s.split(' ');
+const ACCESS={planner:sp('dash wo job form appr bppb print stock catalog part asset master'),mekanik:sp('job dash wo form bppb print stock catalog part'),gudang:sp('dashg bppb stock opname label income print catalog part'),spv:sp('dashg appr opname stock bppb print income label'),manager:sp('dash appr dashg wo job form stock asset')};
+const WVIEW={planner:sp('wo job form bppb print asset master catalog part'),mekanik:sp('job bppb print'),gudang:sp('bppb print stock income opname label part'),spv:sp('stock opname'),manager:[]};
+const WTAB={planner:sp('asset wo job bppb det master catalog part cfg'),mekanik:sp('job bppb det'),gudang:sp('bppb det stock income part opname'),spv:sp('bppb stock opname'),manager:sp('wo')};
+const full=()=>ROLE==='admin'||ROLE==='editor';
+const canAppr=k=>ROLE==='admin'||(k==='WO'?ROLE==='manager':ROLE==='spv');
+NAMES.push('opname');DATA_NAMES.push('opname');
+VIEWS.push(['appr','Approval','Kerja'],['opname','Stock Opname','Gudang'],['label','Stiker Bin','Gudang'],['users','Kelola Akun','Data']);
+Object.assign(ICP,{appr:'<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',opname:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6M9 11h6M9 15h4"/>',label:'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="8" cy="8" r="1"/>',users:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'});
+const allowed=()=>VIEWS.map(v=>v[0]).filter(k=>ROLE==='admin'||(k!=='users'&&(!ACCESS[ROLE]||ACCESS[ROLE].includes(k))));
+const ordered=()=>ACCESS[ROLE]||(ROLE==='admin'?sp('dash appr stock opname'):allowed());
+
+const _save=save;
+save=async function(n,d){const keep=canWrite;canWrite=full()||(WTAB[ROLE]||[]).includes(n);const p=_save(n,d);canWrite=keep;return p};
+
+const _stock=stockCalc;
+stockCalc=function(){const no=new Set(rows('bppb').filter(b=>b.rel==='Rejected').map(b=>b.nomor));if(!no.size)return _stock();
+  const d=T.det;T.det={rows:rows('det').filter(x=>!no.has(x.bppb))};try{return _stock()}finally{T.det=d}};
+
+apprDoc=function(kind,nomor,val){if(!canAppr(kind)){toast(kind==='WO'?'WO disetujui oleh Manager Workshop':'Permintaan barang disetujui oleh SPV Warehouse');return}
+  const tb=kind==='WO'?'wo':'bppb';saveRows(tb,rows(tb).map(x=>x.nomor===nomor?{...x,rel:val,apprAt:val==='Draft'?'':new Date().toISOString(),apprBy:val==='Draft'?'':USER.email}:x));
+  toast(val==='Approved'?'Disetujui':val==='Rejected'?'Ditolak':'Dikembalikan ke draft')};
+relCell=function(kind,o){const st=o.rel||'Draft';const b=(a,t,c,r)=>`<button class="btn sm ${c||''}" data-act="${a}" data-k="${kind}" data-v="${esc(o.nomor)}"${r?` data-r="${r}"`:''}>${t}</button>`;
+  const mayRel=full()||(WTAB[ROLE]||[]).includes(kind==='WO'?'wo':'bppb')&&ROLE!=='manager'&&ROLE!=='spv';
+  return relPill(o)+`<div class="acts" style="margin-top:4px">${mayRel&&st==='Draft'?b('rel','Release','pri'):''}${mayRel&&st==='Rejected'?b('rel','Release ulang'):''}${canAppr(kind)&&st==='Released'?b('appr','Setujui','pri','Approved')+b('appr','Tolak','','Rejected'):''}${st!=='Draft'?b('notif','Notif'):''}${canAppr(kind)&&(st==='Approved'||st==='Rejected')?b('appr','Buka lagi','','Draft'):''}</div>`};
+
+const pending=()=>[...(canAppr('WO')||ROLE==='planner'?rows('wo').map(o=>['WO',o]):[]),...(canAppr('BPPB')||ROLE==='planner'?rows('bppb').map(o=>['BPPB',o]):[])].filter(x=>x[1].rel==='Released');
+function vAppr(){const l=pending(),st=stockCalc();
+  return head('Approval',l.length+' dokumen menunggu persetujuan')+(l.length?l.map(([k,o])=>{
+    const items=k==='WO'?rows('job').filter(j=>j.wo===o.nomor).map(j=>esc(j.pekerjaan||j.uraian||j.deskripsi||j.job||'Pekerjaan')):rows('det').filter(d=>d.bppb===o.nomor).map(d=>{const s=st.find(x=>String(x.kode)===String(d.item))||{};return `${esc(s.nama||d.item)} <b>× ${nf(d.qty)} ${esc(s.satuan||'')}</b>`});
+    return `<div class="card tik"><small>${k==='WO'?'Work Order':'Permintaan barang'} · ${fd(o.tanggal)}</small><h3>${esc(o.nomor)}</h3><div>${esc(k==='WO'?[o.kode,woName(o)].filter(Boolean).join(' '):'WO '+(o.wo||'-'))}</div><ul>${items.map(i=>'<li>'+i+'</li>').join('')}</ul>${relCell(k,o)}</div>`}).join(''):'<div class="card tik">Tidak ada yang menunggu. Dokumen muncul di sini setelah di-Release.</div>')}
+
+/* ----- stock opname ----- */
+const opn=()=>rows('opname');
+const setOp=(no,fn)=>saveRows('opname',opn().map(o=>o.nomor===no?fn(o):o));
+const lokasi=s=>[s.sloc,s.store,s.bin].filter(Boolean).join(' / ');
+function vOpname(){const list=[...opn()].reverse(),o=list.find(x=>x.nomor===S.f.op)||list[0];
+  const stores=[...new Set(rows('stock').map(s=>s.store).filter(Boolean))].sort();
+  const edit=canWrite&&o&&o.status==='Draft';
+  const b=(x,t,c='')=>`<button class="btn ${c}" data-x="${x}" data-v="${esc(o.nomor)}">${t}</button>`;
+  return head('Stock Opname','Hitung fisik, bandingkan dengan sistem, lalu cetak')+
+  `<div class="bar noprint">${canWrite?selBox('opstore',stores,'Semua store')+'<button class="btn pri" data-x="opnew">Buat stock opname</button>':''}${o?selBox('op',list.map(x=>({v:x.nomor,l:x.nomor+' · '+x.status})),'Terbaru')+'<button class="btn" data-x="print">Cetak hasil</button>':''}${edit?b('opdone','Selesaikan hitungan','pri'):''}${o&&o.status==='Selesai'&&(ROLE==='spv'||ROLE==='admin')?b('opok','Setujui & sesuaikan stok','pri'):''}</div>`+
+  (o?`<div class="paper" id="paper"><h2>BERITA ACARA STOCK OPNAME</h2><div class="ph"><span>No: <b>${esc(o.nomor)}</b> · Store: ${esc(o.store||'Semua')}</span><span>${fd(o.tanggal)} · ${esc(o.status)}</span></div><div class="tw"><table><tr><th>No</th><th>Kode</th><th>Nama barang</th><th>Lokasi</th><th>Sat</th><th>Sistem</th><th>Fisik</th><th>Selisih</th><th>Keterangan</th></tr>${o.items.map((i,n)=>{const inp=(k,t,w)=>edit?`<input class="noprint" type="${t}" step="any" inputmode="${t==='number'?'decimal':'text'}" id="op_${k}${n}" data-op="${k}" data-n="${n}" data-v="${esc(o.nomor)}" value="${esc(i[k])}" style="width:${w}px"><span class="po">${esc(i[k])}</span>`:esc(i[k]);return `<tr><td>${n+1}</td><td>${esc(i.kode)}</td><td>${esc(i.nama)}</td><td>${esc(i.lokasi)}</td><td>${esc(i.satuan)}</td><td>${nf(i.sistem)}</td><td>${inp('fisik','number',80)}</td><td>${i.fisik===''?'':nf(i.fisik-i.sistem)}</td><td>${inp('ket','text',130)}</td></tr>`}).join('')}</table></div><p>Dihitung ${o.items.filter(i=>i.fisik!=='').length} dari ${o.items.length} item. Selisih: ${o.items.filter(i=>i.fisik!==''&&+i.fisik!==+i.sistem).length} item.</p><div class="sign"><div>Petugas Gudang<small>${esc(o.by||'')}</small></div><div>SPV Warehouse<small>${esc(o.apprBy||'')}</small></div><div>Saksi<small>&nbsp;</small></div><div>Manager Workshop<small>&nbsp;</small></div></div></div>`:'<div class="card tik">Belum ada stock opname.</div>')}
+
+/* ----- stiker ----- */
+const qr=t=>{if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(t)));q.make();return q.createSvgTag({cellSize:2,margin:0,scalable:true})};
+function vLabel(){const type=fv('lt','bin'),q=lc(fv('lq'));const l=stockCalc().filter(s=>!q||lc([s.kode,s.nama,s.store,s.bin].join(' ')).includes(q));
+  let cards;
+  if(type==='bin')cards=l.slice(0,100).map(s=>`<div class="stk"><div class="sh">GPA · BIN CARD</div><div class="sb"><div><b>${esc(s.kode)}</b><div class="nm">${esc(s.nama)}</div><div>${esc(s.brand||'')} · ${esc(s.satuan||'')}</div><div>Min ${nf(s.min)} · Max ${nf(s.max)}</div><div>Lokasi: <b>${esc(lokasi(s)||'-')}</b></div></div><i>${qr(String(s.kode))}</i></div></div>`);
+  else{const g={};l.forEach(s=>{const k=lokasi(s);if(k)(g[k]=g[k]||[]).push(s)});cards=Object.keys(g).sort().slice(0,100).map(k=>`<div class="stk loc"><div class="sh">GPA · BIN LOCATION</div><div class="sb"><div><div class="big">${esc(k)}</div><div class="nm">${g[k].slice(0,4).map(s=>esc(s.kode+' '+s.nama)).join('<br>')}${g[k].length>4?'<br>+'+(g[k].length-4)+' item lain':''}</div></div><i>${qr(k)}</i></div></div>`)}
+  return head('Stiker Bin','Cetak di kertas stiker A4, 2 kolom')+`<div class="bar noprint">${selBox('lt',[{v:'bin',l:'Stiker bin card'},{v:'loc',l:'Stiker bin location'}],'Pilih jenis')}${searchBox('lq','Cari kode, nama, store, bin')}<button class="btn pri" data-x="print">Cetak stiker</button></div><p class="noprint">Maksimal 100 stiker sekali cetak. Saring lewat pencarian.</p><div class="stks" id="paper">${cards.join('')||'Tidak ada data. Lokasi diambil dari kolom SLOC, Store, dan Bin.'}</div>`}
+
+/* ----- akun ----- */
+let ULIST=null;
+async function loadUsers(){try{const s=await fdb.collection('users').get();ULIST=s.docs.map(d=>({id:d.id,...d.data()}))}catch(_){ULIST=[];toast('Gagal memuat akun. Periksa aturan Firestore.')}render()}
+function vUsers(){if(!ULIST){ULIST=[];loadUsers()}const roles=Object.entries(RN).map(([v,l])=>({v,l}));
+  return head('Kelola Akun','Buat akun dan atur peran')+`<form id="userform" class="card tik grid2"><div class="fld full"><label for="u_nm">Nama</label><input id="u_nm" required></div><div class="fld"><label for="u_em">Email</label><input id="u_em" type="email" required></div><div class="fld"><label for="u_pw">Kata sandi (min. 6)</label><input id="u_pw" type="password" minlength="6" required autocomplete="new-password"></div><div class="fld full"><label for="u_rl">Peran</label><select id="u_rl">${opt(roles,'mekanik')}</select></div><button class="btn pri" type="submit">Buat akun</button></form>`+
+  ULIST.map(u=>`<div class="card tik"><b>${esc(u.name||u.email||u.id)}</b><div>${esc(u.email||u.id)}</div><select data-role="${esc(u.id)}" aria-label="Peran">${opt([{v:'',l:'Nonaktif'},...roles],u.role||'')}</select></div>`).join('')}
+Object.assign(VF,{appr:vAppr,opname:vOpname,label:vLabel,users:vUsers});
+
+vAuth=function(){const box=(t,b)=>`<div class="login"><div class="lg-top"><h1>GPA Workshop</h1><p>Work Order dan Gudang</p></div><div class="card tik"><p>${t}</p>${b}</div></div>`;
+  if(AUTH==='loading')return box('Memuat…','');
+  if(AUTH==='noconfig')return box('Firebase belum dikonfigurasi. Isi file firebase-config.js.','');
+  if(AUTH==='pending')return box('Akun belum diberi peran. Minta admin mengaktifkannya.','<button class="btn" data-act="logout">Keluar</button>');
+  return box('Masuk dengan akun dari admin',`<form id="loginform" class="grid2" style="grid-template-columns:1fr"><div class="fld"><label for="lg_email">Email</label><input id="lg_email" type="email" autocomplete="username" required value="${esc(S.lgEmail||'')}"></div><div class="fld"><label for="lg_pass">Kata sandi</label><input id="lg_pass" type="password" autocomplete="current-password" required></div>${S.authErr?`<div class="banner" role="alert">${esc(S.authErr)}</div>`:''}<button class="btn pri" type="submit">Masuk</button></form>`)};
+
+const _render=render;let lastUser=null;
+render=function(){const bot=document.getElementById('bot');
+  if(AUTH!=='ok'){bot.hidden=true;lastUser=null;ULIST=null;document.getElementById('sheet').hidden=true;_render();return}
+  const al=allowed();
+  if(lastUser!==USER.uid){lastUser=USER.uid;S.view=ordered()[0]}
+  if(!al.includes(S.view))S.view=al.includes(ordered()[0])?ordered()[0]:al[0];
+  canWrite=full()||(WVIEW[ROLE]||[]).includes(S.view);
+  _render();
+  const n=pending().length,nm=k=>VIEWS.find(v=>v[0]===k)[1];
+  const btn=(k,l)=>`<button data-nav="${k}"${S.view===k?' aria-current="page"':''}>${ico(k,22)}<span>${l}</span>${k==='appr'&&n?`<em>${n}</em>`:''}</button>`;
+  const short={dash:'Beranda',dashg:'Beranda',wo:'WO',job:'Pekerjaan',bppb:'Barang',appr:'Approval',opname:'Opname',stock:'Stok',form:'Form WO'};
+  bot.hidden=false;bot.innerHTML=ordered().filter(k=>al.includes(k)).slice(0,4).map(k=>btn(k,short[k]||nm(k))).join('')+`<button data-x="menu">${ico('menu',22)}<span>Menu</span></button>`;
+  document.getElementById('sheet').querySelector('div').innerHTML=`<p><b>${esc(USER.email)}</b><br>${esc(RN[ROLE]||ROLE)}</p><div class="mg">${al.map(k=>btn(k,nm(k))).join('')}</div><div class="bar">${ROLE==='admin'?'<button class="btn" data-act="exportjson">Ekspor data</button><button class="btn" data-act="importjson">Impor data</button>':''}<button class="btn del" data-act="logout">Keluar</button></div>`};
+
+document.addEventListener('click',e=>{const sh=document.getElementById('sheet');
+  const x=e.target.closest('[data-x]');
+  if(!x){if(e.target===sh||e.target.closest('#sheet button'))sh.hidden=true;return}
+  const a=x.dataset.x,v=x.dataset.v;
+  if(a==='menu'){sh.hidden=!sh.hidden;return}
+  if(a==='print'){let s=document.getElementById('pgstyle');if(!s){s=document.createElement('style');s.id='pgstyle';document.head.appendChild(s)}s.textContent=`@page{size:A4 ${S.view==='opname'?'landscape':'portrait'};margin:8mm}`;window.print()}
+  if(a==='opnew'){const st=S.f.opstore||'',items=stockCalc().filter(s=>!st||s.store===st).map(s=>({kode:s.kode,nama:s.nama,satuan:s.satuan||'',lokasi:lokasi(s),sistem:s.akhir,fisik:'',ket:''}));
+    if(!items.length){toast('Tidak ada barang untuk dihitung');return}
+    const nomor='SO-'+today().replace(/-/g,'')+'-'+pad(opn().length+1,3);S.f.op=nomor;saveRows('opname',[...opn(),{nomor,tanggal:today(),store:st,status:'Draft',by:USER.email,items}])}
+  if(a==='opdone'){const o=opn().find(o=>o.nomor===v);if(o.items.some(i=>i.fisik==='')){toast('Masih ada item yang belum dihitung');return}setOp(v,o=>({...o,status:'Selesai'}))}
+  if(a==='opok')confirmBox('Stok sistem akan disesuaikan dengan hasil hitung fisik.',()=>{const o=opn().find(o=>o.nomor===v);if(o.status!=='Selesai')return;
+    const d={};o.items.forEach(i=>d[i.kode]=i.fisik-i.sistem);
+    saveRows('stock',rows('stock').map(s=>d[s.kode]?{...s,awal:(+s.awal||0)+d[s.kode]}:s));setOp(v,o=>({...o,status:'Disetujui',apprBy:USER.email}))},'Sesuaikan','Setujui opname')});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  if(d.op)setOp(d.v,o=>({...o,items:o.items.map((i,n)=>n===+d.n?{...i,[d.op]:d.op==='fisik'&&t.value!==''?+t.value:t.value}:i)}));
+  if(d.role!==undefined){if(d.role===USER.uid){toast('Peran akun sendiri tidak bisa diubah');loadUsers();return}
+    fdb.doc('users/'+d.role).set({role:t.value},{merge:true}).then(()=>{toast('Peran disimpan');loadUsers()},()=>toast('Gagal menyimpan peran'))}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='userform')return;e.preventDefault();
+  const g=i=>document.getElementById(i).value.trim(),name=g('u_nm'),email=g('u_em'),role=g('u_rl'),pw=document.getElementById('u_pw').value;
+  const app=firebase.apps.find(a=>a.name==='adm')||firebase.initializeApp(window.FIREBASE_CONFIG,'adm');
+  try{const au=app.auth();await au.setPersistence('none');const c=await au.createUserWithEmailAndPassword(email,pw);
+    await fdb.doc('users/'+c.user.uid).set({name,email,role});await au.signOut();toast('Akun dibuat');loadUsers()}
+  catch(er){toast(er.code==='auth/email-already-in-use'?'Email sudah terdaftar':'Gagal membuat akun: '+(er.code||'error'))}});
 
 /* ---------- mulai ---------- */
 render();
