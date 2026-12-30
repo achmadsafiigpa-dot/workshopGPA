@@ -211,8 +211,8 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 @media print{.paper .ph>div:last-child{padding-right:14mm}}
 .pth{object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none;background:#f1f5f9}.pth:not([src]){visibility:hidden}
 /* mobile app */
-.app{display:block}nav.side{display:none}
-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+@media screen and (max-width:899px){.app{display:block}nav.side{display:none}main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
+@media screen and (min-width:900px){.app{display:grid;grid-template-columns:220px minmax(0,1fr)}nav.side{display:block;position:sticky;top:0;height:100vh;overflow:auto}#bot,#sheet{display:none!important}}
 .btn{border-radius:12px;min-height:38px}.btn.sm{min-height:32px}.card{border-radius:18px}
 .top{background:linear-gradient(135deg,#0a2a5c,#1d5fd8);color:#fff;padding:16px;border-radius:20px}.top .sub{color:#d3def0}.top h1{font-size:21px}
 #bot{position:fixed;z-index:40;left:50%;transform:translateX(-50%);width:min(560px,100%);bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px #0a2a5c22;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
@@ -1378,6 +1378,11 @@ render=function(){const bot=document.getElementById('bot');
   const n=pending().length,nm=k=>VIEWS.find(v=>v[0]===k)[1];
   const btn=(k,l)=>`<button data-nav="${k}"${S.view===k?' aria-current="page"':''}>${ico(k,22)}<span>${l}</span>${k==='appr'&&n?`<em>${n}</em>`:''}</button>`;
   const short={dash:'Beranda',dashg:'Beranda',wo:'WO',job:'Pekerjaan',bppb:'Barang',appr:'Approval',opname:'Opname',stock:'Stok',form:'Form WO'};
+  const side=document.getElementById('nav');
+  side.querySelectorAll('[data-nav]').forEach(b=>{if(!al.includes(b.dataset.nav))b.remove();else if(b.dataset.nav==='appr'&&n)b.querySelector('span').textContent='Approval ('+n+')'});
+  if(ROLE!=='admin')side.querySelectorAll('[data-act="exportjson"],[data-act="importjson"]').forEach(b=>b.remove());
+  side.querySelectorAll('.grp').forEach(g=>{if(!g.nextElementSibling||g.nextElementSibling.tagName!=='BUTTON')g.remove()});
+  if(!side.querySelector('[data-act="logout"]'))side.insertAdjacentHTML('beforeend','<button data-act="logout">Keluar</button>');
   bot.hidden=false;bot.innerHTML=ordered().filter(k=>al.includes(k)).slice(0,4).map(k=>btn(k,short[k]||nm(k))).join('')+`<button data-x="menu">${ico('menu',22)}<span>Menu</span></button>`;
   document.getElementById('sheet').querySelector('div').innerHTML=`<p><b>${esc(USER.email)}</b><br>${esc(RN[ROLE]||ROLE)}</p><div class="mg">${al.map(k=>btn(k,nm(k))).join('')}</div><div class="bar">${ROLE==='admin'?'<button class="btn" data-act="exportjson">Ekspor data</button><button class="btn" data-act="importjson">Impor data</button>':''}<button class="btn del" data-act="logout">Keluar</button></div>`};
 
