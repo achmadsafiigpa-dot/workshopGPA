@@ -233,6 +233,20 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 .stk b{font-size:13pt}.nm{font-weight:600;max-height:16mm;overflow:hidden}.big{font-size:17pt;font-weight:800}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}input,select,textarea{font-size:16px!important}.statusbar{display:none}}
 @media print{#bot,#sheet{display:none!important}main{padding:0}.po{display:inline}.stks{grid-template-columns:95mm 95mm;overflow:visible}}
+.top h1{color:#fff}.top .tico{background:#ffffff26;box-shadow:none}
+.top .btn,.top select,.top input{background:#fff;color:#0f2347;border-color:#fff}.top .btn.pri{background:#ffd34d;color:#0f2347;border-color:#ffd34d}
+.btn:not(.pri){border-color:#b8c7e0;color:#0f2347}
+#fab{position:fixed;z-index:41;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));border:0;border-radius:99px;background:#1d5fd8;color:#fff;font-weight:700;padding:16px 20px;box-shadow:0 8px 22px #0a2a5c55;cursor:pointer}
+#fab[hidden]{display:none}
+@media (min-width:900px){#fab{display:none}}
+@media (max-width:899px){main{padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}}
+.opf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.opf input{grid-column:1/-1}.opf input,.opf select,.opi input{border:1px solid #b8c7e0;background:#fff;border-radius:12px;padding:10px;min-width:0;width:100%}
+.opp{font-size:12.5px;color:var(--muted);margin-bottom:10px}.opp i{display:block;height:6px;background:#d8e2f3;border-radius:9px;margin-top:4px}.opp b{display:block;height:100%;background:#15803d;border-radius:9px}
+.opl{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}.opc{padding:12px;border-left:5px solid #b8c7e0}.opc.cocok{border-left-color:#15803d}.opc.beda{border-left-color:#b91c1c}
+.oph{display:flex;justify-content:space-between;gap:8px;font-size:13px}.oph b{color:var(--brand)}.opn{font-weight:600;margin:4px 0}.opc small{color:var(--muted)}.opi{display:grid;grid-template-columns:100px 1fr;gap:8px;margin-top:8px}
+.opd{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px));margin-top:14px;text-align:center}.opd .btn{padding:14px 24px;box-shadow:0 8px 20px #0a2a5c44}
+@media (min-width:900px){.opd{bottom:16px}}
+@media (prefers-reduced-motion:no-preference){main.enter{animation:masuk .3s ease-out}@keyframes masuk{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}#sheet>div{animation:naik .25s ease-out}@keyframes naik{from{transform:translateY(100%)}to{transform:none}}}
 </style>
 
 <div class="app">
@@ -246,6 +260,7 @@ th{background:#f6f9fd;color:#64748b;font-size:11.5px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<button id="fab" class="noprint" data-act="addwo" hidden>+ Tambah WO</button>
 <nav id="bot" class="noprint" aria-label="Navigasi" hidden></nav><div id="sheet" class="noprint" hidden><div></div></div>
 <input type="file" id="impfile" accept="application/json,.json" hidden>
 <input type="file" id="pdffile" accept="application/pdf,.pdf" hidden>
@@ -1339,12 +1354,21 @@ const setOp=(no,fn)=>saveRows('opname',opn().map(o=>o.nomor===no?fn(o):o));
 const lokasi=s=>[s.sloc,s.store,s.bin].filter(Boolean).join(' / ');
 function vOpname(){const list=[...opn()].reverse(),o=list.find(x=>x.nomor===S.f.op)||list[0];
   const stores=[...new Set(rows('stock').map(s=>s.store).filter(Boolean))].sort();
-  const edit=canWrite&&o&&o.status==='Draft';
-  const b=(x,t,c='')=>`<button class="btn ${c}" data-x="${x}" data-v="${esc(o.nomor)}">${t}</button>`;
-  return head('Stock Opname','Hitung fisik, bandingkan dengan sistem, lalu cetak')+
-  `<div class="bar noprint">${canWrite?selBox('opstore',stores,'Semua store')+'<button class="btn pri" data-x="opnew">Buat stock opname</button>':''}${o?selBox('op',list.map(x=>({v:x.nomor,l:x.nomor+' · '+x.status})),'Terbaru')+'<button class="btn" data-x="print">Cetak hasil</button>':''}${edit?b('opdone','Selesaikan hitungan','pri'):''}${o&&o.status==='Selesai'&&(ROLE==='spv'||ROLE==='admin')?b('opok','Setujui & sesuaikan stok','pri'):''}</div>`+
-  (o?`<div class="paper" id="paper"><h2>BERITA ACARA STOCK OPNAME</h2><div class="ph"><span>No: <b>${esc(o.nomor)}</b> · Store: ${esc(o.store||'Semua')}</span><span>${fd(o.tanggal)} · ${esc(o.status)}</span></div><div class="tw"><table><tr><th>No</th><th>Kode</th><th>Nama barang</th><th>Lokasi</th><th>Sat</th><th>Sistem</th><th>Fisik</th><th>Selisih</th><th>Keterangan</th></tr>${o.items.map((i,n)=>{const inp=(k,t,w)=>edit?`<input class="noprint" type="${t}" step="any" inputmode="${t==='number'?'decimal':'text'}" id="op_${k}${n}" data-op="${k}" data-n="${n}" data-v="${esc(o.nomor)}" value="${esc(i[k])}" style="width:${w}px"><span class="po">${esc(i[k])}</span>`:esc(i[k]);return `<tr><td>${n+1}</td><td>${esc(i.kode)}</td><td>${esc(i.nama)}</td><td>${esc(i.lokasi)}</td><td>${esc(i.satuan)}</td><td>${nf(i.sistem)}</td><td>${inp('fisik','number',80)}</td><td>${i.fisik===''?'':nf(i.fisik-i.sistem)}</td><td>${inp('ket','text',130)}</td></tr>`}).join('')}</table></div><p>Dihitung ${o.items.filter(i=>i.fisik!=='').length} dari ${o.items.length} item. Selisih: ${o.items.filter(i=>i.fisik!==''&&+i.fisik!==+i.sistem).length} item.</p><div class="sign"><div>Petugas Gudang<small>${esc(o.by||'')}</small></div><div>SPV Warehouse<small>${esc(o.apprBy||'')}</small></div><div>Saksi<small>&nbsp;</small></div><div>Manager Workshop<small>&nbsp;</small></div></div></div>`:'<div class="card tik">Belum ada stock opname.</div>')}
-
+  const draft=o&&o.status==='Draft',edit=draft&&canWrite;
+  const top=head('Stock Opname',draft?'Sedang menghitung '+esc(o.nomor):'Cari, hitung, lalu selesaikan')+
+  `<div class="bar noprint">${canWrite?selBox('opstore',stores,'Semua store')+'<button class="btn pri" data-x="opnew">Buat stock opname</button>':''}${o?selBox('op',list.map(x=>({v:x.nomor,l:x.nomor+' · '+x.status})),'Terbaru'):''}${o&&!draft?'<button class="btn" data-x="print">Cetak berita acara</button>':''}${o&&o.status==='Selesai'&&(ROLE==='spv'||ROLE==='admin')?`<button class="btn pri" data-x="opok" data-v="${esc(o.nomor)}">Setujui & sesuaikan stok</button>`:''}</div>`;
+  if(!o)return top+'<div class="card tik">Belum ada stock opname.</div>';
+  if(!draft)return top+OPPAPER(o);
+  const q=lc(fv('oq')),bin=fv('obin'),stat=fv('ostat'),sort=fv('osort','bin'),done=o.items.filter(i=>i.fisik!=='').length;
+  const bins=[...new Set(o.items.map(i=>i.lokasi).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
+  const key={bin:'lokasi',nama:'nama',kode:'kode'}[sort]||'lokasi';
+  const l=o.items.map((i,n)=>({...i,n})).filter(i=>(!q||lc([i.kode,i.nama,i.lokasi].join(' ')).includes(q))&&(!bin||i.lokasi===bin)&&(!stat||(stat==='belum'?i.fisik==='':stat==='sudah'?i.fisik!=='':i.fisik!==''&&+i.fisik!==+i.sistem)))
+    .sort((a,b)=>String(a[key]).localeCompare(String(b[key]),'id',{numeric:true}));
+  return top+`<div class="opf noprint">${searchBox('oq','Cari kode, nama, atau bin')}${selBox('obin',bins,'Semua bin')}${selBox('ostat',[{v:'belum',l:'Belum dihitung'},{v:'sudah',l:'Sudah dihitung'},{v:'selisih',l:'Ada selisih'}],'Semua status')}${selBox('osort',[{v:'bin',l:'Urut bin'},{v:'nama',l:'Urut nama'},{v:'kode',l:'Urut kode'}],'Urutkan')}</div>
+  <div class="opp">${done} dari ${o.items.length} dihitung · tampil ${l.length}<i><b style="width:${done/o.items.length*100}%"></b></i></div>
+  <div class="opl">${l.map(i=>{const d=i.fisik===''?null:i.fisik-i.sistem;return `<div class="card opc${d===null?'':d?' beda':' cocok'}"><div class="oph"><b>${esc(i.lokasi||'Tanpa bin')}</b><span>${d===null?'Belum':d?'Selisih '+(d>0?'+':'')+nf(d):'Cocok'}</span></div><div class="opn">${esc(i.nama)}</div><small>${esc(i.kode)} · Sistem ${nf(i.sistem)} ${esc(i.satuan)}</small><div class="opi"><input type="number" step="any" min="0" inputmode="decimal" id="op_f${i.n}" data-op="fisik" data-n="${i.n}" data-v="${esc(o.nomor)}" value="${esc(i.fisik)}" placeholder="Fisik" aria-label="Jumlah fisik" ${edit?'':'disabled'}><input id="op_k${i.n}" data-op="ket" data-n="${i.n}" data-v="${esc(o.nomor)}" value="${esc(i.ket)}" placeholder="Keterangan" aria-label="Keterangan" ${edit?'':'disabled'}></div></div>`}).join('')||'<div class="card tik">Tidak ada barang yang cocok.</div>'}</div>
+  ${edit?`<div class="opd noprint"><button class="btn pri" data-x="opdone" data-v="${esc(o.nomor)}">Selesai stock opname</button></div>`:''}`}
+const OPPAPER=o=>{const edit=false;return `<div class="paper" id="paper"><h2>BERITA ACARA STOCK OPNAME</h2><div class="ph"><span>No: <b>${esc(o.nomor)}</b> · Store: ${esc(o.store||'Semua')}</span><span>${fd(o.tanggal)} · ${esc(o.status)}</span></div><div class="tw"><table><tr><th>No</th><th>Kode</th><th>Nama barang</th><th>Lokasi</th><th>Sat</th><th>Sistem</th><th>Fisik</th><th>Selisih</th><th>Keterangan</th></tr>${o.items.map((i,n)=>{const inp=(k,t,w)=>edit?`<input class="noprint" type="${t}" step="any" inputmode="${t==='number'?'decimal':'text'}" id="op_${k}${n}" data-op="${k}" data-n="${n}" data-v="${esc(o.nomor)}" value="${esc(i[k])}" style="width:${w}px"><span class="po">${esc(i[k])}</span>`:esc(i[k]);return `<tr><td>${n+1}</td><td>${esc(i.kode)}</td><td>${esc(i.nama)}</td><td>${esc(i.lokasi)}</td><td>${esc(i.satuan)}</td><td>${nf(i.sistem)}</td><td>${inp('fisik','number',80)}</td><td>${i.fisik===''?'':nf(i.fisik-i.sistem)}</td><td>${inp('ket','text',130)}</td></tr>`}).join('')}</table></div><p>Dihitung ${o.items.filter(i=>i.fisik!=='').length} dari ${o.items.length} item. Selisih: ${o.items.filter(i=>i.fisik!==''&&+i.fisik!==+i.sistem).length} item.</p><div class="sign"><div>Petugas Gudang<small>${esc(o.by||'')}</small></div><div>SPV Warehouse<small>${esc(o.apprBy||'')}</small></div><div>Saksi<small>&nbsp;</small></div><div>Manager Workshop<small>&nbsp;</small></div></div></div>`};
 /* ----- stiker ----- */
 const qr=t=>{if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(t)));q.make();return q.createSvgTag({cellSize:2,margin:0,scalable:true})};
 function vLabel(){const type=fv('lt','bin'),q=lc(fv('lq'));const l=stockCalc().filter(s=>!q||lc([s.kode,s.nama,s.store,s.bin].join(' ')).includes(q));
@@ -1369,7 +1393,7 @@ vAuth=function(){const box=(t,b)=>`<div class="login"><div class="lg-top"><h1>GP
 
 const _render=render;let lastUser=null;
 render=function(){const bot=document.getElementById('bot');
-  if(AUTH!=='ok'){bot.hidden=true;lastUser=null;ULIST=null;document.getElementById('sheet').hidden=true;_render();return}
+  if(AUTH!=='ok'){bot.hidden=true;document.getElementById('fab').hidden=true;lastUser=null;ULIST=null;document.getElementById('sheet').hidden=true;_render();return}
   const al=allowed();
   if(lastUser!==USER.uid){lastUser=USER.uid;S.view=ordered()[0]}
   if(!al.includes(S.view))S.view=al.includes(ordered()[0])?ordered()[0]:al[0];
@@ -1378,6 +1402,8 @@ render=function(){const bot=document.getElementById('bot');
   const n=pending().length,nm=k=>VIEWS.find(v=>v[0]===k)[1];
   const btn=(k,l)=>`<button data-nav="${k}"${S.view===k?' aria-current="page"':''}>${ico(k,22)}<span>${l}</span>${k==='appr'&&n?`<em>${n}</em>`:''}</button>`;
   const short={dash:'Beranda',dashg:'Beranda',wo:'WO',job:'Pekerjaan',bppb:'Barang',appr:'Approval',opname:'Opname',stock:'Stok',form:'Form WO'};
+  const mn=document.getElementById('main');if(mn.dataset.v!==S.view){mn.dataset.v=S.view;mn.classList.remove('enter');void mn.offsetWidth;mn.classList.add('enter')}
+  document.getElementById('fab').hidden=!((ROLE==='planner'||full())&&['dash','wo','job','form'].includes(S.view));
   const side=document.getElementById('nav');
   side.querySelectorAll('[data-nav]').forEach(b=>{if(!al.includes(b.dataset.nav))b.remove();else if(b.dataset.nav==='appr'&&n)b.querySelector('span').textContent='Approval ('+n+')'});
   if(ROLE!=='admin')side.querySelectorAll('[data-act="exportjson"],[data-act="importjson"]').forEach(b=>b.remove());
@@ -1400,7 +1426,7 @@ document.addEventListener('click',e=>{const sh=document.getElementById('sheet');
     const d={};o.items.forEach(i=>d[i.kode]=i.fisik-i.sistem);
     saveRows('stock',rows('stock').map(s=>d[s.kode]?{...s,awal:(+s.awal||0)+d[s.kode]}:s));setOp(v,o=>({...o,status:'Disetujui',apprBy:USER.email}))},'Sesuaikan','Setujui opname')});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
-  if(d.op)setOp(d.v,o=>({...o,items:o.items.map((i,n)=>n===+d.n?{...i,[d.op]:d.op==='fisik'&&t.value!==''?+t.value:t.value}:i)}));
+  if(d.op){const val=t.value;setTimeout(()=>setOp(d.v,o=>({...o,items:o.items.map((i,n)=>n===+d.n?{...i,[d.op]:d.op==='fisik'&&val!==''?+val:val}:i)})),150)}
   if(d.role!==undefined){if(d.role===USER.uid){toast('Peran akun sendiri tidak bisa diubah');loadUsers();return}
     fdb.doc('users/'+d.role).set({role:t.value},{merge:true}).then(()=>{toast('Peran disimpan');loadUsers()},()=>toast('Gagal menyimpan peran'))}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='userform')return;e.preventDefault();
